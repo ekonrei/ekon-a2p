@@ -31,7 +31,7 @@ About 10 minutes, once. Every new client after that needs nothing here.
 
 ## Working the requests
 1. Open `YOUR-APP-URL/admin` and enter your setup key.
-2. **To submit** lists new requests, oldest first. Click one, then click any field to copy it into HighLevel's A2P screens. **Download** gets the client's EIN letter (CP 575) so you can check the LLC name matches it letter for letter.
+2. **To submit** lists new requests, oldest first. Click one, then click any field to copy it into HighLevel's A2P screens. **Download** gets each document the client uploaded (EIN letter / CP 575, Articles of Organization) so you can check the LLC name matches letter for letter.
 3. After you submit it in HighLevel, click **Mark submitted**. When the carriers approve it, click **Mark approved**.
 4. If something is wrong, write a note and click **Ask client for a fix**. The client sees your note word for word, fixes their answers and sends it again.
 
