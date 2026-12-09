@@ -1,0 +1,316 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { blankAnswers, LABELS, STATUS_TEXT, US_STATES, type Answers, type Field, type Status } from "@/lib/request";
+import { ApiError, call, signIn } from "./api";
+import { Icon } from "./icons";
+
+type Mine = { status: Status; note: string; submittedAt: string; updatedAt: string; history: { status: Status; at: string }[]; answers: Answers };
+type Phase = "boot" | "outside" | "ready" | "fail";
+
+/** Made-up answers for the previews (?demo=form|blank|received|submitted|needs_info|approved|rejected). */
+const DEMO_ANSWERS: Answers = {
+  llcName: "Ridgeline Home Buyers LLC", ein: "12-3456789", firstName: "Jordan", lastName: "Price", phone: "(317) 555-0142",
+  email: "jordan@ridgelinehomebuyers.com", street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204",
+};
+const DEMO_NOTES: Partial<Record<Status, string>> = {
+  needs_info: "The LLC name has to match your EIN letter exactly. Yours says \"Ridgeline Home Buyers, LLC\" with a comma. Please fix it and send again.",
+  rejected: "The carriers said the business address doesn't match the LLC's records. Check the address on file with your state, then send again.",
+};
+
+export default function App() {
+  const [phase, setPhase] = useState<Phase>("boot");
+  const [message, setMessage] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
+  const [mine, setMine] = useState<Mine | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [crmName, setCrmName] = useState("");
+  const [blank, setBlank] = useState(false);
+
+  useEffect(() => {
+    const url = new URLSearchParams(window.location.search);
+    if (url.has("demo")) {
+      setDemo(true);
+      setBlank(url.get("demo") === "blank");
+      const s = url.get("demo") as Status;
+      if (s && s in STATUS_TEXT) {
+        const day = (n: number) => new Date(Date.now() - n * 864e5).toISOString();
+        const history = [{ status: "received" as Status, at: day(3) }];
+        if (s !== "received") history.push({ status: "submitted", at: day(2) });
+        if (s !== "received" && s !== "submitted") history.push({ status: s, at: day(0) });
+        setMine({ status: s, note: DEMO_NOTES[s] ?? "", submittedAt: day(3), updatedAt: day(0), history, answers: DEMO_ANSWERS });
+      }
+      setPhase("ready");
+      return;
+    }
+    const locationId = url.get("locationId") || url.get("location_id") || "";
+    if (!locationId || /[{}]/.test(locationId)) {
+      setPhase("outside");
+      return;
+    }
+    setCrmName(url.get("name") || url.get("locationName") || "");
+    signIn(locationId, url.get("k") || "")
+      .then(() => call<{ request: Mine | null }>({ action: "load" }))
+      .then((d) => { setMine(d.request); setPhase("ready"); })
+      .catch((e: ApiError) => { setMessage(e.message); setPhase(e.status === 401 || e.status === 400 ? "outside" : "fail"); });
+  }, []);
+
+  if (phase === "boot") return <div className="center"><span className="spinner" /></div>;
+  if (phase === "outside" || phase === "fail") {
+    return (
+      <div className="center">
+        <div className="ek-card panel rise">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="logo" src="/logo.png" alt="EKON" />
+          <h2>{phase === "outside" ? "Open this from your CRM" : "Couldn't open Request A2P"}</h2>
+          <p>{message || "Click Request A2P in your CRM's left menu."}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const showForm = !mine || editing;
+
+  return (
+    <div className="shell">
+      <header className="ek-bar">
+        <div className="ek-brand">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="ek-mark" src="/logo.png" alt="EKON" />
+          <span className="ek-brand-name">Request A2P</span>
+          <span className="ek-brand-by">by EKON</span>
+        </div>
+        <div className="ek-bar-end">{demo && <span className="ek-pill" data-tone="blue">Preview: nothing is saved</span>}</div>
+      </header>
+      <main className="ek-page page">
+        <div className="stack narrow">
+          {showForm
+            ? <Form start={mine?.answers ?? (demo && !blank ? DEMO_ANSWERS : blankAnswers())} fix={mine} demo={demo} crmName={crmName}
+                onCancel={mine ? () => setEditing(false) : undefined}
+                onDone={(m) => { setMine(m); setEditing(false); window.scrollTo({ top: 0 }); }} />
+            : <Tracker mine={mine!} onFix={() => { setEditing(true); window.scrollTo({ top: 0 }); }} />}
+          <p className="foot">Questions? Message EKON support.</p>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------------------------------------
+// The form
+// -------------------------------------------------------------------------------------------
+
+function Form({ start, fix, demo, crmName, onCancel, onDone }: {
+  start: Answers; fix: Mine | null; demo: boolean; crmName: string; onCancel?: () => void; onDone: (m: Mine) => void;
+}) {
+  const [a, setA] = useState<Answers>(start);
+  const [errs, setErrs] = useState<Partial<Record<Field, string>>>({});
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const set = (f: Field) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    setA((x) => ({ ...x, [f]: e.target.value }));
+    if (errs[f]) setErrs((x) => ({ ...x, [f]: undefined }));
+  };
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    setBusy(true);
+    try {
+      if (demo) {
+        const now = new Date().toISOString();
+        onDone({ status: "received", note: "", submittedAt: now, updatedAt: now, history: [...(fix?.history ?? []), { status: "received", at: now }], answers: a });
+        return;
+      }
+      const d = await call<{ request: Mine }>({ action: "submit", answers: a, confirmed, name: crmName });
+      onDone(d.request);
+    } catch (e) {
+      setErr((e as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The same checks run here first, so problems show beside each box before anything is sent.
+  const check = (e: React.FormEvent) => {
+    const p = localProblems(a);
+    setErrs(p);
+    if (Object.keys(p).length) {
+      e.preventDefault();
+      setErr("A few answers need a look.");
+      document.getElementById(`f-${Object.keys(p)[0]}`)?.focus();
+      return;
+    }
+    if (!confirmed) {
+      e.preventDefault();
+      setErr("Tick the box to confirm these details are true and belong to your business.");
+      return;
+    }
+    return send(e);
+  };
+
+  const field = (f: Field, extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {}, hint?: ReactNode) => (
+    <label className="lbl" data-bad={errs[f] ? "" : undefined}>
+      <span className="ek-field-label">{LABELS[f]}</span>
+      <input id={`f-${f}`} className="ek-input" value={a[f]} onChange={set(f)} aria-invalid={!!errs[f]} {...extra} />
+      {errs[f] ? <span className="f-err">{errs[f]}</span> : hint ? <span className="f-hint">{hint}</span> : null}
+    </label>
+  );
+
+  return (
+    <>
+      {!fix && (
+        <section className="ek-card intro rise">
+          <div className="intro-ico">{Icon.shield(22)}</div>
+          <div className="intro-main">
+            <h1 className="ek-title">Get your texting approved</h1>
+            <p>Carriers only deliver business texts from registered numbers. That registration is called A2P. Send EKON your LLC details below and EKON submits it for you.</p>
+            <div className="ek-chips">
+              <span className="ek-chip">{Icon.tick(14)}Free</span>
+              <span className="ek-chip">{Icon.clock(14)}Approval in 2 to 5 days</span>
+              <span className="ek-chip">{Icon.key(14)}You need your own LLC and its EIN</span>
+            </div>
+          </div>
+        </section>
+      )}
+      {fix && fix.note && (
+        <div className="ek-notice" data-tone="warn">{Icon.alert(16)}<div className="note-body"><b>EKON's note</b><span>{fix.note}</span></div></div>
+      )}
+
+      <form className="stack" onSubmit={check} noValidate>
+        <section className="ek-card group rise" style={{ ["--i" as any]: 1 }}>
+          <div className="g-head"><span className="g-num">1</span><div><h2 className="ek-h">Your LLC</h2><p className="ek-caption">Type both exactly as they appear on the EIN letter the IRS sent you.</p></div></div>
+          <div className="grid2">
+            {field("llcName", { placeholder: "Ridgeline Home Buyers LLC", autoComplete: "organization" })}
+            {field("ein", { placeholder: "12-3456789", inputMode: "numeric", autoComplete: "off" }, "9 digits. It's on your IRS EIN letter (CP 575 or 147C).")}
+          </div>
+        </section>
+
+        <section className="ek-card group rise" style={{ ["--i" as any]: 2 }}>
+          <div className="g-head"><span className="g-num">2</span><div><h2 className="ek-h">You</h2><p className="ek-caption">The person carriers can reach about this business.</p></div></div>
+          <div className="grid2">
+            {field("firstName", { autoComplete: "given-name" })}
+            {field("lastName", { autoComplete: "family-name" })}
+            {field("phone", { placeholder: "(317) 555-0142", inputMode: "tel", autoComplete: "tel" })}
+            {field("email", { placeholder: "you@yourbusiness.com", type: "email", autoComplete: "email" })}
+          </div>
+        </section>
+
+        <section className="ek-card group rise" style={{ ["--i" as any]: 3 }}>
+          <div className="g-head"><span className="g-num">3</span><div><h2 className="ek-h">Business address</h2><p className="ek-caption">The LLC's address on file with your state. No PO boxes.</p></div></div>
+          <div className="addr">
+            <div className="span-all">{field("street", { placeholder: "450 Market St Suite 200", autoComplete: "street-address" })}</div>
+            {field("city", { autoComplete: "address-level2" })}
+            <label className="lbl" data-bad={errs.state ? "" : undefined}>
+              <span className="ek-field-label">{LABELS.state}</span>
+              <select id="f-state" className="ek-input" value={a.state} onChange={set("state")} aria-invalid={!!errs.state}>
+                <option value="">Pick one</option>
+                {US_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              {errs.state && <span className="f-err">{errs.state}</span>}
+            </label>
+            {field("zip", { placeholder: "46204", inputMode: "numeric", autoComplete: "postal-code" })}
+          </div>
+        </section>
+
+        <section className="ek-card send rise" style={{ ["--i" as any]: 4 }}>
+          <label className="confirm">
+            <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+            <span>These details are true and belong to my business. EKON can use them to register my texting (A2P) for me.</span>
+          </label>
+          {err && <div className="err">{err}</div>}
+          <div className="send-row">
+            {onCancel && <button type="button" className="ek-btn ek-btn-quiet ek-btn-lg" onClick={onCancel}>Cancel</button>}
+            <button className="ek-btn ek-btn-primary ek-btn-lg" disabled={busy}>{busy && <span className="spinner light" />}{fix ? "Send it again" : "Send to EKON"}</button>
+          </div>
+        </section>
+      </form>
+    </>
+  );
+}
+
+/** The same checks the server runs, so the client sees them right away. The server's word is final. */
+function localProblems(a: Answers): Partial<Record<Field, string>> {
+  const d = (v: string) => v.replace(/\D/g, "");
+  const p: Partial<Record<Field, string>> = {};
+  if (a.llcName.trim().length < 2) p.llcName = "Type your LLC's legal name, exactly as on your IRS EIN letter.";
+  if (d(a.ein).length !== 9) p.ein = "An EIN is 9 digits, like 12-3456789.";
+  if (!a.firstName.trim()) p.firstName = "Type your first name.";
+  if (!a.lastName.trim()) p.lastName = "Type your last name.";
+  const ph = d(a.phone);
+  if (!(ph.length === 10 || (ph.length === 11 && ph.startsWith("1")))) p.phone = "Type a 10-digit US phone number.";
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(a.email.trim())) p.email = "Type an email address you check.";
+  if (a.street.trim().length < 4) p.street = "Type the street address of the business.";
+  else if (/\b(p\.?\s*o\.?\s*box|post\s+office\s+box)\b/i.test(a.street)) p.street = "Carriers don't accept PO boxes. Use a street address.";
+  if (!a.city.trim()) p.city = "Type the city.";
+  if (!a.state) p.state = "Pick the state.";
+  if (!/^\d{5}(-?\d{4})?$/.test(a.zip.trim())) p.zip = "Type a 5-digit ZIP code.";
+  return p;
+}
+
+// -------------------------------------------------------------------------------------------
+// After sending: where it stands
+// -------------------------------------------------------------------------------------------
+
+const TRACK: { id: string; label: string }[] = [
+  { id: "received", label: "Sent to EKON" },
+  { id: "submitted", label: "Submitted to carriers" },
+  { id: "approved", label: "Approved" },
+];
+
+const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+function Tracker({ mine, onFix }: { mine: Mine; onFix: () => void }) {
+  const s = STATUS_TEXT[mine.status];
+  const reached = mine.status === "received" ? 0 : mine.status === "approved" ? 2 : 1;
+  const stopped = mine.status === "needs_info" || mine.status === "rejected";
+  const lastAt = (id: string) => [...mine.history].reverse().find((h) => h.status === id)?.at;
+  const a = mine.answers;
+  const rows: [string, string][] = [
+    ["LLC name", a.llcName],
+    ["EIN", a.ein.replace(/^\d{2}-\d{3}/, "••-•••")],
+    ["Name", `${a.firstName} ${a.lastName}`],
+    ["Phone", a.phone],
+    ["Email", a.email],
+    ["Address", `${a.street}, ${a.city}, ${a.state} ${a.zip}`],
+  ];
+
+  return (
+    <>
+      <section className="ek-card status rise" data-tone={s.tone}>
+        <div className="status-top">
+          <span className="ek-label">Your A2P request</span>
+          <span className="ek-pill" data-tone={s.tone}>{s.label}</span>
+        </div>
+        <h1 className="ek-title">{mine.status === "approved" ? "You're approved" : stopped ? s.label : "EKON is on it"}</h1>
+        <p className="status-line">{s.line}</p>
+
+        <ol className="track" aria-label="Progress">
+          {TRACK.map((t, i) => {
+            const state = i < reached || (i === reached && mine.status === "approved") ? "done" : i === reached ? (stopped ? "stop" : "current") : "todo";
+            const at = i === 0 ? mine.submittedAt : lastAt(t.id);
+            return (
+              <li key={t.id} data-state={state}>
+                <span className="t-mark">{state === "done" ? Icon.tick(14) : state === "stop" ? Icon.alert(13) : i + 1}</span>
+                <span className="t-text"><b>{state === "stop" ? s.label : t.label}</b><span className="ek-caption">{state === "done" && at ? when(at) : state === "current" ? "Now" : state === "stop" ? "Your turn" : ""}</span></span>
+              </li>
+            );
+          })}
+        </ol>
+
+        {mine.note && <div className="ek-notice" data-tone={stopped ? "warn" : "blue"}>{Icon.alert(16)}<div className="note-body"><b>EKON's note</b><span>{mine.note}</span></div></div>}
+        {stopped && <div className="status-do"><button className="ek-btn ek-btn-primary ek-btn-lg" onClick={onFix}>Fix my answers</button></div>}
+        {mine.status === "approved" && <p className="ek-caption">Next: open EKON Send Blast and send yourself a test text.</p>}
+      </section>
+
+      <section className="ek-card rise" style={{ ["--i" as any]: 1 }}>
+        <div className="ek-card-head"><h2 className="ek-h">What you sent</h2><span className="ek-caption">Sent {when(mine.submittedAt)}</span></div>
+        <dl className="sent">
+          {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+      </section>
+    </>
+  );
+}

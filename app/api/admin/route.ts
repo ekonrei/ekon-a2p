@@ -1,0 +1,63 @@
+import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/crypto";
+import { env } from "@/lib/env";
+import { setStatus } from "@/lib/flow";
+import { isStatus } from "@/lib/request";
+import { createAdminSession, LOCATION_ID_RE, readAdminSession } from "@/lib/session";
+import { deleteRequest, getRequest, listAll, saveRequest, StoreError } from "@/lib/store";
+
+export const dynamic = "force-dynamic";
+
+const json = (data: unknown, status = 200) => NextResponse.json(data, { status });
+
+// Wrong keys slow down per caller: 5 tries, then 15 minutes.
+const tries = new Map<string, { n: number; until: number }>();
+const caller = (req: Request) => (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
+
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => ({}));
+  const action = String(body?.action ?? "");
+  try {
+    if (action === "signin") {
+      const who = caller(req);
+      const t = tries.get(who);
+      if (t && t.n >= 5 && t.until > Date.now()) return json({ error: "Too many wrong keys. Wait 15 minutes." }, 429);
+      const key = env.adminSetupKey();
+      if (!key) return json({ error: "ADMIN_SETUP_KEY is missing from the hosting variables." }, 500);
+      if (!safeEqual(String(body?.key ?? "").trim(), key)) {
+        tries.set(who, { n: (t && t.until > Date.now() ? t.n : 0) + 1, until: Date.now() + 15 * 60000 });
+        await new Promise((r) => setTimeout(r, 500));
+        return json({ error: "That isn't the EKON setup key." }, 403);
+      }
+      tries.delete(who);
+      return json({ token: createAdminSession() });
+    }
+
+    if (!readAdminSession(req)) return json({ error: "Signed out. Enter the setup key again.", expired: true }, 401);
+
+    if (action === "list") return json({ requests: await listAll() });
+
+    const locationId = String(body?.locationId ?? "").trim();
+    if (!LOCATION_ID_RE.test(locationId)) return json({ error: "Unknown sub-account." }, 400);
+    const r = await getRequest(locationId);
+    if (!r) return json({ error: "That request is gone. Refresh the list." }, 404);
+
+    if (action === "status") {
+      if (!isStatus(body?.status)) return json({ error: "Unknown status." }, 400);
+      const next = setStatus(r, body.status, body?.note, new Date().toISOString());
+      await saveRequest(next);
+      return json({ request: next });
+    }
+
+    if (action === "delete") {
+      await deleteRequest(locationId);
+      return json({ deleted: locationId });
+    }
+
+    return json({ error: "Unknown request." }, 400);
+  } catch (e) {
+    if (e instanceof StoreError) return json({ error: e.message, setup: e.setup }, 503);
+    console.error("[admin]", action, e);
+    return json({ error: "Something went wrong. Try again in a minute." }, 500);
+  }
+}

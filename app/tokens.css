@@ -1,0 +1,181 @@
+/* ==========================================================================
+   EKON "Mission control" theme: design tokens
+   Version 1.2 (2026-12-05)
+
+   One source of truth for EKON Send Blast and the EKON Dashboard.
+   Copy this file as it is. Do not change a value in one app only: change it
+   here, bump the version, and both apps pick it up.
+
+   White surfaces on a very light blue-grey canvas. EKON blue is the one accent.
+   Green means live or safe. Amber means caution. Red means stopped or failed.
+   No purple, no gradients on buttons, no dark theme.
+   ========================================================================== */
+:root {
+  /* ----- Surfaces ----- */
+  --ek-canvas: #F3F6FA;        /* the page behind everything */
+  --ek-surface: #FFFFFF;       /* cards, the control bar, the rail */
+  --ek-inset: #F7F9FC;         /* wells inside a card: table heads, chips, quiet rows */
+  --ek-deck-from: #F6F9FD;     /* the tinted "deck" in the lower half of a hero */
+  --ek-deck-to: #FAFCFE;
+
+  /* ----- Lines (always 1px) ----- */
+  --ek-line: #E3E8EF;          /* card edges, dividers */
+  --ek-line-soft: #EDF1F6;     /* row separators inside a card */
+  --ek-line-strong: #D3DAE4;   /* buttons, fields, the station marks */
+
+  /* ----- Text (contrast on white in brackets) ----- */
+  --ek-ink: #0B1220;           /* headlines and every big number [18.7] */
+  --ek-text: #1E293B;          /* body [14.6] */
+  --ek-text-2: #475569;        /* labels, captions, secondary text [7.6]; safe on canvas and inset too */
+  --ek-text-3: #64748B;        /* lightest text allowed [4.8]; on white only, 12px or larger */
+  --ek-faint: #94A3B8;         /* placeholders, disabled, resting icons. Never for text that carries meaning. */
+
+  /* ----- EKON blue: the one accent ----- */
+  --ek-blue-50: #F0F5FF;
+  --ek-blue-100: #E0EAFF;
+  --ek-blue-200: #C2D5FF;
+  --ek-blue-300: #94B5FF;
+  --ek-blue-400: #5E8DFF;
+  --ek-blue-500: #2E6BFF;
+  --ek-blue-600: #1554F0;      /* THE brand blue: primary buttons, the active page, the flow */
+  --ek-blue-700: #0E43CE;      /* hover and pressed; blue text on a blue-50 tint */
+  --ek-blue-800: #1239A6;
+  --ek-blue-900: #15327F;
+  --ek-blue-950: #0E1F52;
+  --ek-accent: var(--ek-blue-600);
+  --ek-accent-rgb: 21 84 240;  /* for rgb(var(--ek-accent-rgb) / .12) tints and glows */
+
+  /* ----- Meaning colors: one meaning each ----- */
+  /* live / safe / success / replies */
+  --ek-live: #10B981;          /* dots, fills, chart marks */
+  --ek-live-solid: #047857;    /* a solid green button (white text passes on this, not on the lighter greens) */
+  --ek-live-solid-hover: #065F46;
+  --ek-live-text: #047857;
+  --ek-live-bg: #ECFDF5;
+  --ek-live-line: #A7F3D0;
+  --ek-live-rgb: 16 185 129;
+  /* caution: getting close to a limit, paused by the person */
+  --ek-warn: #F59E0B;
+  --ek-warn-text: #92400E;
+  --ek-warn-bg: #FFFBEB;
+  --ek-warn-line: #FCD34D;
+  /* stopped by a safety check, failed, destructive */
+  --ek-stop: #DC2626;
+  --ek-stop-hover: #B91C1C;
+  --ek-stop-text: #B91C1C;
+  --ek-stop-bg: #FEF2F2;
+  --ek-stop-line: #FCA5A5;
+  /* idle / neutral */
+  --ek-idle-bg: #F1F5F9;
+  --ek-idle-text: #475569;
+  --ek-idle-dot: #94A3B8;
+
+  /* ----- Corners: four sizes and the pill ----- */
+  --ek-r-sm: 6px;              /* chips, keyboard hints, small badges */
+  --ek-r-md: 10px;             /* buttons, fields, menu items, inner tiles */
+  --ek-r-lg: 14px;             /* cards and panels */
+  --ek-r-xl: 20px;             /* windows (modals) */
+  --ek-r-full: 9999px;         /* pills, station marks, dots */
+
+  /* ----- Shadows: five, no others ----- */
+  --ek-shadow-card: 0 1px 2px rgb(11 18 32 / .04);
+  --ek-shadow-raised: 0 1px 2px rgb(11 18 32 / .05), 0 10px 24px -14px rgb(11 18 32 / .18);       /* hover lift, sticky things */
+  --ek-shadow-pop: 0 0 0 1px rgb(11 18 32 / .05), 0 10px 24px -10px rgb(11 18 32 / .16), 0 28px 64px -24px rgb(11 18 32 / .28); /* menus, windows, toasts */
+  --ek-shadow-btn: inset 0 1px 0 rgb(255 255 255 / .16), 0 1px 2px rgb(11 18 32 / .14);           /* solid buttons */
+  --ek-shadow-glow: 0 0 0 4px rgb(var(--ek-accent-rgb) / .12), 0 6px 18px -6px rgb(var(--ek-accent-rgb) / .55); /* the one thing that is live right now */
+  --ek-ring: 0 0 0 3px rgb(var(--ek-accent-rgb) / .14);                                           /* focused field */
+
+  /* ----- Type ----- */
+  --ek-font-sans: var(--font-geist-sans, "Geist"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ek-font-mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  /* Eight sizes. Nothing smaller than 11px, ever. */
+  --ek-fs-11: 11px;  --ek-lh-11: 16px;   /* chart axis ticks, keyboard hints, rail names */
+  --ek-fs-12: 12px;  --ek-lh-12: 16px;   /* labels and captions */
+  --ek-fs-13: 13px;  --ek-lh-13: 20px;   /* dense UI: tables, small buttons, the control bar */
+  --ek-fs-14: 14px;  --ek-lh-14: 20px;   /* body */
+  --ek-fs-16: 16px;  --ek-lh-16: 24px;   /* card titles */
+  --ek-fs-20: 20px;  --ek-lh-20: 28px;   /* page title */
+  --ek-fs-28: 28px;  --ek-lh-28: 32px;   /* tile numbers */
+  --ek-fs-40: 40px;  --ek-lh-40: 44px;   /* hero numbers */
+  /* Three weights. */
+  --ek-fw-regular: 400;
+  --ek-fw-medium: 500;         /* labels, buttons, table heads */
+  --ek-fw-bold: 600;           /* titles, numbers, the selected thing */
+
+  /* ----- Layout ----- */
+  --ek-bar-h: 48px;            /* the control bar */
+  --ek-rail-w: 72px;           /* the slim menu: icon with its name under it */
+  --ek-gutter: 20px;           /* page and card padding (16px under 640px) */
+  --ek-gap: 16px;              /* space between cards */
+
+  /* ----- Motion: four curves, six speeds ----- */
+  --ek-ease: cubic-bezier(.16, 1, .3, 1);            /* enter: things arriving, growing, moving to a new place */
+  --ek-ease-exit: cubic-bezier(.4, 0, 1, 1);         /* exit: things leaving */
+  --ek-ease-move: cubic-bezier(.65, 0, .35, 1);      /* from A to B with both ends on screen; sweeps and loops */
+  --ek-ease-spring: cubic-bezier(.34, 1.36, .64, 1); /* small pops at 320ms: switch thumbs, the rail highlight, a toast arriving, a button springing back */
+  --ek-t-press: 80ms;          /* a press going down */
+  --ek-t-fast: 120ms;          /* hover, focus ring, tooltips, small things appearing, every large exit */
+  --ek-t-base: 180ms;          /* pills, color changes, content showing for the first time, a new page fading in */
+  --ek-t-slow: 240ms;          /* windows, toasts, rows moving to make room */
+  --ek-t-data: 420ms;          /* bars, meters, charts, numbers counting */
+  --ek-t-hero: 700ms;          /* celebrations only (a blast starting, the first reply) */
+  --ek-t-spring: 320ms;        /* the length the spring curve is made for */
+  --ek-stagger: 30ms;          /* between items that arrive together: six items at most, first visit only */
+}
+/* A real damped spring where the browser can draw one (about 5% overshoot). */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --ek-ease-spring: linear(0, 0.008 1.3%, 0.03 2.5%, 0.114 5.3%, 0.597 16%, 0.79 21.3%, 0.922 26.5%, 0.969 29.3%, 1.003 32%, 1.035 36.8%, 1.046 42.5%, 1.003 70.3%, 0.998 82%, 1); }
+}
+
+@media (max-width: 639px) {
+  :root { --ek-gutter: 16px; --ek-gap: 12px; }
+}
+
+/* ==========================================================================
+   Data colours (new in 1.2)
+   One meaning per colour in every chart, mark and legend, in both apps.
+   A number is always ink: the colour goes on a small mark, bar or line
+   beside it, never on the digits. A label sits beside every mark, so colour
+   is never the only signal. Data marks sit on white cards.
+   The 500 steps (--ek-live #10B981, --ek-warn #F59E0B) stay for status dots
+   and tints, not for chart marks.
+   Contrast on white in brackets.
+   ========================================================================== */
+:root {
+  --ek-data-sent: #1554F0;     /* texts sent (blue-600) [5.90] */
+  --ek-data-replies: #059669;  /* replies (Tailwind calls it emerald-600; its green-600 is another colour) [3.77] */
+  --ek-data-optouts: #D97706;  /* opt-outs (amber-600) [3.19]; only 2.94 on the canvas, so white cards only */
+  --ek-data-failed: #DC2626;   /* failed or not delivered (red-600) [4.83] */
+  --ek-data-neutral: #64748B;  /* neutral lines and marks (slate-500) [4.76] */
+  --ek-data-before: #94A3B8;   /* the period before (slate-400) [2.56]: always labelled, never the only way to read a value */
+  --ek-data-track: #E2E8F0;    /* the empty track of a bar or ring */
+
+  /* Ordered ramp: steps of one thing (fastest to slowest, first to last), darkest first. Always labelled.
+     Labels: white on steps 1 and 2, ink on steps 3 and 4 (white on blue-400 is only 3.12, too low for 12px text). */
+  --ek-ramp-1: #1239A6;        /* blue-800 [white label 9.72] */
+  --ek-ramp-2: #1554F0;        /* blue-600 [white label 5.90] */
+  --ek-ramp-3: #5E8DFF;        /* blue-400 [ink label 6.00] */
+  --ek-ramp-4: #94B5FF;        /* blue-300 [ink label 9.19] */
+
+  /* "Not marked yet": quiet grey stripes, never a colour. Static: never animate them. */
+  --ek-stripe: repeating-linear-gradient(135deg, #CBD5E1 0 1.5px, #F1F5F9 1.5px 6px);
+}
+
+/* ----- Base ----- */
+html { -webkit-text-size-adjust: 100%; scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
+body {
+  margin: 0;
+  background: var(--ek-canvas);
+  color: var(--ek-text);
+  font-family: var(--ek-font-sans);
+  font-size: var(--ek-fs-14);
+  line-height: var(--ek-lh-14);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: rgb(var(--ek-accent-rgb) / .16); }
+
+/* Keyboard focus: one clear blue ring everywhere. Mouse clicks never show it. */
+:where(a, button, [role="button"], [tabindex]):focus-visible { outline: 2px solid rgb(var(--ek-accent-rgb) / .6); outline-offset: 2px; }
+:where(a, button, [role="button"], [tabindex]):focus:not(:focus-visible) { outline: none; }

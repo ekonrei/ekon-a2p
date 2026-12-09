@@ -1,0 +1,484 @@
+/* ==========================================================================
+   EKON "Mission control" theme: reference components
+   Version 1.2 (2026-12-05). Needs tokens.css.
+
+   Plain CSS, no framework, every class starts with "ek-". This file is the
+   reference build that specimen.html renders. Copy the blocks you need or
+   rebuild them in your own stack, but keep the numbers.
+   ========================================================================== */
+
+*, *::before, *::after { box-sizing: border-box; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.ek-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ----- Text helpers ----- */
+.ek-label { font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); font-weight: var(--ek-fw-medium); color: var(--ek-text-2); }   /* THE label: normal case, never capitals */
+.ek-caption { font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); color: var(--ek-text-2); }
+.ek-mono { font-family: var(--ek-font-mono); font-feature-settings: "ss09" 1; font-variant-numeric: tabular-nums; }                 /* times, phone numbers, axis ticks */
+.ek-num { font-weight: var(--ek-fw-bold); color: var(--ek-ink); letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.ek-num-28 { font-size: var(--ek-fs-28); }
+.ek-num-40 { font-size: var(--ek-fs-40); letter-spacing: -.04em; }
+.ek-title { margin: 0; font-size: var(--ek-fs-20); line-height: var(--ek-lh-20); font-weight: var(--ek-fw-bold); letter-spacing: -.02em; color: var(--ek-ink); }
+.ek-h { margin: 0; font-size: var(--ek-fs-16); line-height: var(--ek-lh-16); font-weight: var(--ek-fw-bold); letter-spacing: -.01em; color: var(--ek-ink); }
+
+/* ==========================================================================
+   Shell: control bar on top, slim rail on the left, page on the canvas
+   ========================================================================== */
+.ek-app { min-height: 100vh; display: grid; grid-template-columns: var(--ek-rail-w) minmax(0, 1fr); grid-template-rows: var(--ek-bar-h) minmax(0, 1fr); }
+
+/* The control bar: on every page. Brand, what is happening, the one switch, today's numbers, the main action. */
+.ek-bar {
+  grid-column: 1 / -1; position: sticky; top: 0; z-index: 40; height: var(--ek-bar-h);
+  display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  background: rgb(255 255 255 / .9); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--ek-line);
+  font-size: var(--ek-fs-13); line-height: var(--ek-lh-13);
+}
+.ek-brand { display: flex; align-items: center; gap: 10px; flex: none; padding: 4px 8px 4px 4px; margin-left: -4px; border-radius: var(--ek-r-md); }
+.ek-brand:hover { background: var(--ek-inset); }
+.ek-mark { width: 24px; height: 24px; flex: none; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 700;
+  background: linear-gradient(180deg, #0B1B4D, #050B26); box-shadow: 0 1px 2px rgb(11 18 32 / .3), 0 5px 12px -5px rgb(var(--ek-accent-rgb) / .7); }
+.ek-brand-name { font-size: var(--ek-fs-14); font-weight: var(--ek-fw-bold); letter-spacing: -.015em; color: var(--ek-ink); white-space: nowrap; }
+.ek-brand-by { font-size: var(--ek-fs-12); color: var(--ek-text-3); white-space: nowrap; }
+
+/* Transport: the status and the switch that changes it, joined as one instrument. */
+.ek-transport { display: flex; align-items: stretch; height: 32px; flex: none; overflow: hidden; border: 1px solid var(--ek-line-strong); border-radius: var(--ek-r-md); background: var(--ek-surface); box-shadow: 0 1px 1px rgb(11 18 32 / .03); }
+.ek-transport > * { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; white-space: nowrap; font-weight: var(--ek-fw-medium); }
+.ek-transport > * + * { border-left: 1px solid var(--ek-line-strong); }
+.ek-transport-state { font-weight: var(--ek-fw-bold); transition: background-color var(--ek-t-slow), color var(--ek-t-slow); }
+.ek-transport-state[data-tone="live"] { background: var(--ek-live-bg); color: var(--ek-live-text); }
+.ek-transport-state[data-tone="warn"] { background: var(--ek-warn-bg); color: var(--ek-warn-text); }
+.ek-transport-state[data-tone="stop"] { background: var(--ek-stop-bg); color: var(--ek-stop-text); }
+.ek-transport-state[data-tone="idle"] { background: var(--ek-inset); color: var(--ek-idle-text); }
+.ek-transport-state small { font-size: inherit; font-weight: var(--ek-fw-regular); opacity: .8; }
+.ek-transport-switch { color: var(--ek-text); }
+.ek-transport-switch:hover { background: var(--ek-inset); color: var(--ek-ink); }
+.ek-transport-switch[data-go] { background: var(--ek-live-solid); color: #fff; font-weight: var(--ek-fw-bold); }
+.ek-transport-switch[data-go]:hover { background: var(--ek-live-solid-hover); color: #fff; }
+
+/* A readout in the bar: a label, a number, and sometimes a meter. */
+.ek-readout { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; color: var(--ek-text-2); }
+.ek-readout b { font-weight: var(--ek-fw-bold); color: var(--ek-ink); font-variant-numeric: tabular-nums; }
+.ek-bar-rule { width: 1px; height: 20px; background: var(--ek-line); flex: none; }
+.ek-bar-end { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+
+/* The rail: every page, its icon with the name right under it. Slim, always readable, never covers the page. */
+.ek-rail { background: var(--ek-surface); border-right: 1px solid var(--ek-line); }   /* the column runs the full height of the page, so its edge never stops short */
+.ek-rail-in { position: sticky; top: var(--ek-bar-h); height: calc(100vh - var(--ek-bar-h)); display: flex; flex-direction: column; gap: 2px; padding: 8px 6px 10px; overflow-y: auto; scrollbar-width: none; }
+.ek-rail-in::-webkit-scrollbar { display: none; }
+.ek-rail-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; height: 52px; flex: none; border-radius: var(--ek-r-md); color: var(--ek-text-2);
+  font-size: var(--ek-fs-11); line-height: 14px; font-weight: var(--ek-fw-medium); letter-spacing: -.005em; transition: background-color var(--ek-t-fast) var(--ek-ease), color var(--ek-t-fast) var(--ek-ease); }
+.ek-rail-item svg { width: 20px; height: 20px; color: var(--ek-faint); transition: color var(--ek-t-fast) var(--ek-ease); }
+.ek-rail-item:hover { background: var(--ek-inset); color: var(--ek-ink); }
+.ek-rail-item:hover svg { color: var(--ek-text-2); }
+.ek-rail-item[aria-current="page"] { background: var(--ek-blue-50); color: var(--ek-blue-700); font-weight: var(--ek-fw-bold); }
+.ek-rail-item[aria-current="page"] svg { color: var(--ek-blue-600); }
+.ek-rail-item[aria-current="page"]::before { content: ""; position: absolute; left: -6px; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ek-blue-600); }
+.ek-rail-badge { position: absolute; top: 5px; right: 9px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--ek-r-full); background: var(--ek-blue-600); color: #fff; font-size: 11px; line-height: 16px; font-weight: var(--ek-fw-bold); text-align: center; }
+.ek-rail-rule { width: 20px; height: 1px; margin: 6px auto; background: var(--ek-line-strong); flex: none; }
+.ek-rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; }
+
+/* The page */
+.ek-page { min-width: 0; padding: var(--ek-gutter); display: flex; flex-direction: column; gap: var(--ek-gap); }
+.ek-page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 32px; }
+.ek-page-head .ek-caption { font-size: var(--ek-fs-13); line-height: var(--ek-lh-13); }
+.ek-page-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.ek-row { display: grid; gap: var(--ek-gap); }
+
+/* Phones: the bar becomes two rows (brand, status, the switch, the main action / pages as scrolling tabs). No rail. */
+.ek-tabs { display: none; }
+@media (max-width: 379px) { .ek-brand-name { display: none; } }
+@media (max-width: 767px) {
+  .ek-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .ek-rail { display: none; }
+  .ek-bar { height: auto; flex-wrap: wrap; gap: 0 8px; padding: 0 var(--ek-gutter); }
+  .ek-transport > * { padding: 0 10px; }
+  .ek-bar > .ek-brand, .ek-bar > .ek-transport, .ek-bar > .ek-bar-end { margin-top: 8px; margin-bottom: 8px; }
+  .ek-bar .ek-readout, .ek-bar .ek-bar-rule, .ek-brand-by, .ek-hide-phone { display: none; }
+  .ek-tabs { display: flex; gap: 4px; order: 9; width: calc(100% + 2 * var(--ek-gutter)); margin: 0 calc(-1 * var(--ek-gutter)); padding: 0 12px 8px; overflow-x: auto; scrollbar-width: none; }
+  .ek-tabs::-webkit-scrollbar { display: none; }
+  .ek-tab { flex: none; height: 30px; padding: 0 12px; border-radius: var(--ek-r-full); font-size: var(--ek-fs-13); font-weight: var(--ek-fw-medium); color: var(--ek-text-2); white-space: nowrap; }
+  .ek-tab[aria-current="page"] { background: var(--ek-blue-50); color: var(--ek-blue-700); font-weight: var(--ek-fw-bold); }
+}
+
+/* ==========================================================================
+   Surfaces
+   ========================================================================== */
+.ek-card { background: var(--ek-surface); border: 1px solid var(--ek-line); border-radius: var(--ek-r-lg); box-shadow: var(--ek-shadow-card); padding: var(--ek-gutter); min-width: 0; }
+.ek-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.ek-card-head .ek-caption { margin-left: auto; }
+/* A panel is one white sheet split by hairlines. Use it for rows of numbers: joined, not a row of separate cards. */
+.ek-panel { background: var(--ek-surface); border: 1px solid var(--ek-line); border-radius: var(--ek-r-lg); box-shadow: var(--ek-shadow-card); overflow: hidden; min-width: 0; }
+.ek-panel-cols { display: grid; grid-template-columns: repeat(var(--ek-cols, 4), minmax(0, 1fr)); }
+.ek-panel-cols > * { padding: 16px var(--ek-gutter); border-left: 1px solid var(--ek-line); min-width: 0; }
+.ek-panel-cols > *:first-child { border-left: 0; }
+@media (max-width: 767px) {
+  .ek-panel-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ek-panel-cols > * { border-left: 0; border-top: 1px solid var(--ek-line); }
+  .ek-panel-cols > *:nth-child(even) { border-left: 1px solid var(--ek-line); }
+  .ek-panel-cols > *:nth-child(-n+2) { border-top: 0; }
+}
+/* Hover lift for a tile that opens something. */
+.ek-lift { transition: box-shadow var(--ek-t-base) var(--ek-ease), transform var(--ek-t-base) var(--ek-ease), background-color var(--ek-t-fast); }
+.ek-lift:hover { background: var(--ek-inset); }
+
+/* The hero: a white head with the headline, over a tinted deck that carries the flow line. */
+.ek-hero { background: var(--ek-surface); border: 1px solid var(--ek-line); border-radius: var(--ek-r-lg); box-shadow: var(--ek-shadow-card); overflow: hidden; }
+.ek-hero-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 16px var(--ek-gutter); }
+.ek-hero-head .ek-chips { margin-left: auto; }
+.ek-hero-headline { margin: 0; font-size: var(--ek-fs-20); line-height: var(--ek-lh-20); font-weight: var(--ek-fw-bold); letter-spacing: -.02em; color: var(--ek-ink); }
+.ek-deck { position: relative; overflow: hidden; border-top: 1px solid var(--ek-line); padding: 22px var(--ek-gutter) 20px; background: linear-gradient(180deg, var(--ek-deck-from), var(--ek-deck-to)); }
+.ek-deck::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(rgb(var(--ek-accent-rgb) / .2) 1px, transparent 1.4px); background-size: 20px 20px; background-position: 8px 10px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, rgb(0 0 0 / .5) 46%, rgb(0 0 0 / .16) 100%); mask-image: linear-gradient(180deg, #000 0, rgb(0 0 0 / .5) 46%, rgb(0 0 0 / .16) 100%); }
+
+/* ==========================================================================
+   The flow line: things moving through stages, left to right (top to bottom on phones).
+   Send Blast: In queue > Safety brake > Sending now > Sent today > Replies today.
+   Dashboard:  Pos replies > New leads > Appointments > Offers > Contracts > Closed.
+   ========================================================================== */
+.ek-flow { position: relative; container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); --ek-flow-color: var(--ek-accent); --ek-mark: 36px; }
+.ek-st { position: relative; display: flex; gap: 14px; min-width: 0; animation: ek-rise var(--ek-t-data) var(--ek-ease) backwards; animation-delay: calc(var(--i, 0) * 60ms + 40ms); }   /* power-on: first visit only */
+.ek-st:nth-child(2) { --i: 1; } .ek-st:nth-child(3) { --i: 2; } .ek-st:nth-child(4) { --i: 3; } .ek-st:nth-child(5) { --i: 4; } .ek-st:nth-child(6) { --i: 5; }
+/* a soft pool of light under the station that is live */
+.ek-st[data-live]::before { content: ""; position: absolute; left: calc(var(--ek-mark) / 2 - 150px); top: calc(var(--ek-mark) / 2 - 150px); width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(closest-side, rgb(var(--ek-accent-rgb) / .13), transparent); pointer-events: none; }
+.ek-st-rail { position: relative; z-index: 1; display: flex; flex: none; flex-direction: column; align-items: center; width: var(--ek-mark); }
+.ek-st-mark { position: relative; z-index: 1; display: grid; flex: none; place-items: center; width: var(--ek-mark); height: var(--ek-mark); border-radius: 50%; border: 1px solid var(--ek-line-strong); background: var(--ek-surface); color: var(--ek-faint); box-shadow: 0 1px 2px rgb(11 18 32 / .05); transition: background-color .3s, border-color .3s, color .3s, box-shadow .3s; }
+.ek-st-mark svg { width: 16px; height: 16px; }
+.ek-st-mark[data-tone="on"] { border-color: rgb(var(--ek-accent-rgb) / .38); color: var(--ek-accent); }
+.ek-st-mark[data-tone="good"] { border-color: rgb(var(--ek-live-rgb) / .5); color: #059669; background: #F1FDF8; }
+.ek-st-mark[data-tone="warn"] { border-color: #FBBF24; color: #B45309; background: var(--ek-warn-bg); box-shadow: 0 0 0 4px rgb(245 158 11 / .12); }
+.ek-st-mark[data-tone="bad"] { border-color: #F87171; color: var(--ek-stop); background: var(--ek-stop-bg); box-shadow: 0 0 0 4px rgb(239 68 68 / .12); }
+.ek-st-mark[data-tone="live"] { border-color: var(--ek-accent); background: linear-gradient(180deg, var(--ek-blue-500), var(--ek-blue-600)); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), var(--ek-shadow-glow); }
+.ek-st-mark[data-tone="live"]::before, .ek-st-mark[data-tone="live"]::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 1.5px solid rgb(var(--ek-accent-rgb) / .5); animation: ek-pulse 2.6s cubic-bezier(.2, .7, .3, 1) infinite; pointer-events: none; }
+.ek-st-mark[data-tone="live"]::after { animation-delay: 1.3s; }
+
+/* a stretch of track between two stations */
+.ek-seg { position: relative; flex: 1 1 0; width: var(--ek-mark); min-height: 16px; }
+.ek-seg::before { content: ""; position: absolute; left: 50%; top: 6px; bottom: 6px; width: 2px; margin-left: -1px; border-radius: 2px; background: repeating-linear-gradient(180deg, #C3CCD9 0 4px, transparent 4px 9px); transform-origin: top; --draw-from: 1 0; animation: ek-draw var(--ek-t-data) var(--ek-ease) backwards; animation-delay: calc(var(--i, 0) * 60ms + 200ms); }
+.ek-seg[data-on]::before { background: rgb(var(--ek-accent-rgb) / .3); }
+.ek-seg[data-on="good"]::before { background: rgb(var(--ek-live-rgb) / .42); }
+.ek-seg[data-tail] { flex: 0 0 0; min-height: 0; height: 0; visibility: hidden; }
+/* one thing riding the track. Speed should follow the real rate: set --ek-flow-dur per flow. */
+.ek-dot { position: absolute; inset: 0; opacity: 0; pointer-events: none; will-change: transform, opacity; animation: ek-flow-y var(--ek-flow-dur, 2.4s) linear infinite; }
+.ek-dot::before { content: ""; position: absolute; left: 50%; top: -4px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--ek-flow-color); box-shadow: 0 0 0 3px rgb(var(--ek-accent-rgb) / .14), 0 0 14px 2px rgb(var(--ek-accent-rgb) / .5); }
+.ek-dot::after { content: ""; position: absolute; left: 50%; bottom: 100%; width: 2px; height: 20px; margin: 0 0 4px -1px; border-radius: 2px; background: linear-gradient(180deg, transparent, var(--ek-flow-color)); opacity: .7; }
+.ek-seg[data-on="good"] .ek-dot { --ek-flow-color: var(--ek-live); }
+.ek-seg[data-on="good"] .ek-dot::before { box-shadow: 0 0 0 3px rgb(var(--ek-live-rgb) / .16), 0 0 14px 2px rgb(var(--ek-live-rgb) / .5); }
+/* a gauge on the line (Send Blast: the opt-out brake). It fills toward the next station; the tick is the limit. */
+.ek-gauge { position: absolute; left: 50%; top: 8px; bottom: 12px; width: 8px; margin-left: -4px; overflow: hidden; border-radius: var(--ek-r-full); background: #E3E9F1; box-shadow: inset 0 1px 1px rgb(11 18 32 / .06); }
+.ek-gauge > i { position: absolute; inset: 0; border-radius: inherit; background: var(--ek-live); transform: translateY(calc(var(--fill, 0%) - 100%)); transition: transform var(--ek-t-data) var(--ek-ease), background-color .3s; }
+.ek-gauge[data-tone="warn"] > i { background: var(--ek-warn); }
+.ek-gauge[data-tone="bad"] > i { background: var(--ek-stop); }
+.ek-seg[data-gauge]::before { display: none; }
+.ek-seg[data-gauge]::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 16px; height: 2px; margin-left: -8px; border-radius: 2px; background: var(--ek-text-3); }
+
+.ek-st-body { position: relative; z-index: 1; min-width: 0; flex: 1; padding: 4px 0 20px; }
+.ek-st:last-child .ek-st-body { padding-bottom: 2px; }
+.ek-st-label { display: flex; align-items: center; gap: 6px; font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); font-weight: var(--ek-fw-medium); color: var(--ek-text-2); white-space: nowrap; }
+.ek-st-num { display: block; margin-top: 6px; font-size: 28px; line-height: 1; font-weight: var(--ek-fw-bold); letter-spacing: -.04em; color: var(--ek-ink); font-variant-numeric: tabular-nums; }
+.ek-st-num[data-dim] { color: var(--ek-faint); }
+.ek-st-unit { margin-left: 6px; font-size: var(--ek-fs-13); font-weight: var(--ek-fw-medium); letter-spacing: 0; color: var(--ek-text-2); }
+.ek-st-ctx { margin-top: 8px; font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); color: var(--ek-text-2); }
+
+@media (min-width: 640px) {
+  .ek-flow { grid-template-columns: repeat(var(--ek-flow-n, 5), minmax(0, 1fr)); --ek-mark: 40px; }
+  .ek-st { display: block; }
+  .ek-st-rail { flex-direction: row; width: auto; height: var(--ek-mark); }
+  .ek-seg { width: auto; height: var(--ek-mark); min-height: 0; }
+  .ek-seg::before { left: 7px; right: 7px; top: 50%; bottom: auto; width: auto; height: 2px; margin: -1px 0 0; background: repeating-linear-gradient(90deg, #C3CCD9 0 4px, transparent 4px 9px); transform-origin: left; --draw-from: 0 1; }
+  .ek-seg[data-tail] { flex: 1 1 0; height: var(--ek-mark); visibility: visible; }
+  .ek-seg[data-tail]::before { -webkit-mask-image: linear-gradient(90deg, #000, transparent 80%); mask-image: linear-gradient(90deg, #000, transparent 80%); }
+  .ek-dot { animation-name: ek-flow-x; }
+  .ek-dot::before { left: -4px; top: 50%; margin: -4px 0 0; }
+  .ek-dot::after { left: auto; right: 100%; bottom: auto; top: 50%; width: 22px; height: 2px; margin: -1px 4px 0 0; background: linear-gradient(90deg, transparent, var(--ek-flow-color)); }
+  .ek-gauge { left: 9px; right: 14px; top: 50%; bottom: auto; width: auto; height: 8px; margin: -4px 0 0; }
+  .ek-gauge > i { transform: translateX(calc(var(--fill, 0%) - 100%)); }
+  .ek-seg[data-gauge]::after { left: auto; right: 7px; top: 50%; bottom: auto; width: 2px; height: 16px; margin: -8px 0 0; }
+  .ek-st-body { padding: 14px 16px 0 0; }
+  .ek-st:last-child .ek-st-body { padding: 14px 0 0; }
+  .ek-st-num { font-size: clamp(28px, 4cqw, 40px); }
+}
+
+/* ==========================================================================
+   Numbers
+   ========================================================================== */
+/* A stat tile: label, big number, and one small picture of that number. */
+.ek-kpi { display: flex; flex-direction: column; gap: 8px; min-width: 0; container-type: inline-size; }
+.ek-kpi-top { display: flex; align-items: center; gap: 8px; }
+.ek-kpi-top .ek-delta { margin-left: auto; }
+.ek-kpi-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.ek-kpi-viz { width: 104px; height: 34px; flex: none; overflow: visible; }
+@container (max-width: 215px) { .ek-kpi-viz { width: 72px; } }
+@container (max-width: 170px) { .ek-kpi-viz { display: none; } }   /* two tiles across on a phone: the number alone */
+/* Change against the period before. The arrow and the color agree with what is good, not with up or down. */
+.ek-delta { display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 6px; border-radius: var(--ek-r-sm); font-size: var(--ek-fs-12); font-weight: var(--ek-fw-medium); font-variant-numeric: tabular-nums; background: var(--ek-idle-bg); color: var(--ek-idle-text); white-space: nowrap; }
+.ek-delta[data-tone="good"] { background: var(--ek-live-bg); color: var(--ek-live-text); }
+.ek-delta[data-tone="bad"] { background: var(--ek-stop-bg); color: var(--ek-stop-text); }
+
+/* A segmented meter: capacity used. Blue while there is room, amber when full. */
+.ek-meter { position: relative; display: block; height: 12px; width: 100%; overflow: hidden; background: #E2E8F0;
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); }
+.ek-meter > i { position: absolute; inset: 0; background: var(--ek-accent); transform: translateX(calc(var(--fill, 0%) - 100%)); transition: transform var(--ek-t-data) var(--ek-ease), background-color .3s; }
+.ek-meter[data-full] > i { background: var(--ek-warn); }
+.ek-meter-sm { height: 8px; }
+/* A plain progress bar: flat fill, no knob (a knob looks like something you can drag). */
+.ek-bar-track { display: block; height: 6px; border-radius: var(--ek-r-full); background: #E2E8F0; overflow: hidden; }
+.ek-bar-track > i { display: block; height: 100%; width: 100%; border-radius: inherit; background: var(--ek-accent); transform: translateX(calc(var(--fill, 0%) - 100%)); transition: transform var(--ek-t-data) var(--ek-ease); }
+
+/* ==========================================================================
+   Controls
+   ========================================================================== */
+.ek-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--ek-r-md); font-size: var(--ek-fs-13); line-height: var(--ek-lh-13); font-weight: var(--ek-fw-medium); letter-spacing: -.005em; white-space: nowrap; user-select: none;
+  transition: color var(--ek-t-fast) var(--ek-ease), background-color var(--ek-t-fast) var(--ek-ease), border-color var(--ek-t-fast) var(--ek-ease), box-shadow var(--ek-t-fast) var(--ek-ease), scale var(--ek-t-spring) var(--ek-ease-spring); }
+.ek-btn svg { width: 16px; height: 16px; flex: none; }
+.ek-btn:disabled { opacity: .5; cursor: not-allowed; }
+/* Press with the separate `scale` property (a `transform` here would wipe out any translate on the button and move it under the pointer). Down fast, back on the spring. */
+.ek-btn:active:not(:disabled) { scale: .97; transition: scale var(--ek-t-press) var(--ek-ease); }
+.ek-btn-sm { height: 28px; padding: 0 10px; font-size: var(--ek-fs-12); border-radius: 8px; }
+.ek-btn-lg { height: 36px; padding: 0 14px; font-size: var(--ek-fs-14); }
+.ek-btn-icon { width: 32px; padding: 0; } .ek-btn-icon.ek-btn-sm { width: 28px; } .ek-btn-icon.ek-btn-lg { width: 36px; }
+/* primary: the one main action on a screen */
+.ek-btn-primary { background: var(--ek-blue-600); color: #fff; box-shadow: var(--ek-shadow-btn); }
+.ek-btn-primary:hover:not(:disabled) { background: var(--ek-blue-700); box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 6px 16px -6px rgb(var(--ek-accent-rgb) / .6); }
+/* quiet: everything else */
+.ek-btn-quiet { background: var(--ek-surface); color: var(--ek-text); border-color: var(--ek-line-strong); box-shadow: 0 1px 1px rgb(11 18 32 / .03); }
+.ek-btn-quiet:hover:not(:disabled) { background: var(--ek-inset); border-color: #C3CCD9; color: var(--ek-ink); }
+/* go: only for "start", never as a second main button */
+.ek-btn-go { background: var(--ek-live-solid); color: #fff; box-shadow: var(--ek-shadow-btn); }
+.ek-btn-go:hover:not(:disabled) { background: var(--ek-live-solid-hover); }
+/* danger: only for things that delete or cannot be undone */
+.ek-btn-danger { background: var(--ek-stop); color: #fff; box-shadow: var(--ek-shadow-btn); }
+.ek-btn-danger:hover:not(:disabled) { background: var(--ek-stop-hover); }
+/* a text button inside a sentence or a row */
+.ek-link { color: var(--ek-text-2); font-weight: var(--ek-fw-medium); text-decoration: underline; text-decoration-color: #CBD5E1; text-underline-offset: 3px; }
+.ek-link:hover { color: var(--ek-ink); text-decoration-color: var(--ek-text-3); }
+
+/* Fields */
+.ek-field-label { display: block; margin-bottom: 6px; font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); font-weight: var(--ek-fw-medium); color: var(--ek-text-2); }
+.ek-input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--ek-line-strong); border-radius: var(--ek-r-md); background: var(--ek-surface); color: var(--ek-ink); font: inherit; font-size: var(--ek-fs-14);
+  transition: border-color var(--ek-t-fast) var(--ek-ease), box-shadow var(--ek-t-fast) var(--ek-ease); }
+.ek-input::placeholder { color: var(--ek-faint); }
+.ek-input:hover { border-color: #C3CCD9; }
+.ek-input:focus { outline: none; border-color: var(--ek-blue-500); box-shadow: var(--ek-ring); }
+.ek-input-md { height: 32px; font-size: var(--ek-fs-13); }
+
+/* A segmented choice (date range, view switch). The selected look is the same everywhere: blue-50 tint, blue-700 text. */
+.ek-seg-ctl { display: inline-flex; height: 32px; padding: 2px; gap: 2px; border: 1px solid var(--ek-line-strong); border-radius: var(--ek-r-md); background: var(--ek-surface); }
+.ek-seg-ctl > button { padding: 0 10px; border-radius: 7px; font-size: var(--ek-fs-13); font-weight: var(--ek-fw-medium); color: var(--ek-text-2); white-space: nowrap; transition: background-color var(--ek-t-fast), color var(--ek-t-fast); }
+.ek-seg-ctl > button:hover { color: var(--ek-ink); background: var(--ek-inset); }
+.ek-seg-ctl > button[aria-pressed="true"] { background: var(--ek-blue-50); color: var(--ek-blue-700); font-weight: var(--ek-fw-bold); }
+
+/* Status pill: a tint, a dot, a word. */
+.ek-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--ek-r-full); font-size: var(--ek-fs-12); font-weight: var(--ek-fw-medium); white-space: nowrap; background: var(--ek-idle-bg); color: var(--ek-idle-text); }
+.ek-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ek-idle-dot); flex: none; }
+.ek-pill[data-tone="live"] { background: var(--ek-live-bg); color: var(--ek-live-text); } .ek-pill[data-tone="live"]::before { background: var(--ek-live); }
+.ek-pill[data-tone="warn"] { background: var(--ek-warn-bg); color: var(--ek-warn-text); } .ek-pill[data-tone="warn"]::before { background: var(--ek-warn); }
+.ek-pill[data-tone="stop"] { background: var(--ek-stop-bg); color: var(--ek-stop-text); } .ek-pill[data-tone="stop"]::before { background: var(--ek-stop); }
+.ek-pill[data-tone="blue"] { background: var(--ek-blue-50); color: var(--ek-blue-700); } .ek-pill[data-tone="blue"]::before { background: var(--ek-blue-600); }
+/* The live dot: the only thing that pulses while nothing else is happening. */
+.ek-live-dot { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--ek-live); flex: none; }
+.ek-live-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: ek-ping 1.9s var(--ek-ease) infinite; }
+
+/* Fact chips: small readable facts in a row (speed, hours, days; or date range, account). */
+.ek-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ek-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--ek-line); border-radius: 8px; background: var(--ek-inset); font-size: var(--ek-fs-12); font-weight: var(--ek-fw-medium); color: var(--ek-text); white-space: nowrap; }
+.ek-chip svg { width: 14px; height: 14px; color: var(--ek-text-3); flex: none; }
+.ek-kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid var(--ek-line); border-radius: 5px; background: var(--ek-inset); font-family: var(--ek-font-mono); font-size: 11px; line-height: 1; color: var(--ek-text-2); }
+
+/* ==========================================================================
+   Tables
+   ========================================================================== */
+.ek-table-wrap { overflow-x: auto; }
+.ek-table { width: 100%; border-collapse: collapse; font-size: var(--ek-fs-13); line-height: var(--ek-lh-13); }
+.ek-table th { height: 36px; padding: 0 12px; text-align: left; font-size: var(--ek-fs-12); font-weight: var(--ek-fw-medium); color: var(--ek-text-2); background: var(--ek-inset); border-bottom: 1px solid var(--ek-line); white-space: nowrap; }
+.ek-table td { height: 44px; padding: 0 12px; border-bottom: 1px solid var(--ek-line-soft); color: var(--ek-text); white-space: nowrap; }
+.ek-table tr:last-child td { border-bottom: 0; }
+.ek-table tbody tr { transition: background-color var(--ek-t-fast); }
+.ek-table tbody tr:hover { background: var(--ek-inset); }
+.ek-table th:first-child, .ek-table td:first-child { padding-left: var(--ek-gutter); }
+.ek-table th:last-child, .ek-table td:last-child { padding-right: var(--ek-gutter); }
+.ek-table .ek-r { text-align: right; font-variant-numeric: tabular-nums; }
+.ek-table td:first-child { font-weight: var(--ek-fw-medium); color: var(--ek-ink); }
+.ek-table[data-compact] td { height: 36px; }
+
+/* Rows: a feed, a list of people, anything that is one thing per line. */
+.ek-list-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px var(--ek-gutter); border-top: 1px solid var(--ek-line-soft); font-size: var(--ek-fs-13); line-height: var(--ek-lh-13); color: var(--ek-text-2); transition: background-color var(--ek-t-fast); }
+.ek-list-row:hover { background: var(--ek-inset); }
+.ek-list-ico { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; border: 1px solid var(--ek-line); background: var(--ek-inset); color: var(--ek-text-3); }
+.ek-list-ico svg { width: 14px; height: 14px; }
+.ek-list-ico[data-tone="good"] { border-color: var(--ek-live-line); background: var(--ek-live-bg); color: var(--ek-live-text); }
+.ek-list-ico[data-tone="blue"] { border-color: var(--ek-blue-200); background: var(--ek-blue-50); color: var(--ek-blue-600); }
+.ek-list-ico[data-tone="bad"] { border-color: var(--ek-stop-line); background: var(--ek-stop-bg); color: var(--ek-stop-text); }
+.ek-list-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ek-list-main b { font-weight: var(--ek-fw-medium); color: var(--ek-ink); }
+.ek-list-time { flex: none; font-family: var(--ek-font-mono); font-size: 11px; color: var(--ek-text-3); }
+/* a new row arrives: it slides in and the row under it glides down (never a jump) */
+.ek-list-row[data-new] { animation: ek-row-in var(--ek-t-slow) var(--ek-ease) backwards, ek-row-flash 1.8s ease-out backwards; }
+
+/* ==========================================================================
+   Charts (the kit only fixes the look; draw them with whatever you use)
+   Volume = quiet grey bars. The rate = one blue line with a real scale.
+   Series, in order: blue-600, blue-300, slate-400. Good = live green. Bad = stop red.
+   ========================================================================== */
+.ek-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.ek-chart .grid { stroke: var(--ek-line-soft); stroke-width: 1; }
+.ek-chart .axis { fill: var(--ek-text-3); font-family: var(--ek-font-mono); font-size: 11px; }
+.ek-chart .bar { fill: #CBD5E1; }
+.ek-chart .bar[data-now] { fill: var(--ek-blue-300); }
+.ek-chart .line { fill: none; stroke: var(--ek-blue-600); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ek-chart .area { fill: rgb(var(--ek-accent-rgb) / .08); }
+.ek-chart .pt { fill: #fff; stroke: var(--ek-blue-600); stroke-width: 2; }
+.ek-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: var(--ek-fs-12); color: var(--ek-text-2); }
+.ek-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; background: #CBD5E1; }
+.ek-legend i[data-line] { height: 2px; width: 12px; vertical-align: middle; border-radius: 2px; background: var(--ek-blue-600); }
+
+/* ==========================================================================
+   Things that float
+   ========================================================================== */
+.ek-menu { min-width: 180px; padding: 4px; background: var(--ek-surface); border-radius: var(--ek-r-md); box-shadow: var(--ek-shadow-pop); transform-origin: top left; animation: ek-menu var(--ek-t-fast) var(--ek-ease) backwards; }
+.ek-menu > button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 10px; border-radius: 7px; font-size: var(--ek-fs-13); color: var(--ek-text); text-align: left; }
+.ek-menu > button:hover { background: var(--ek-inset); color: var(--ek-ink); }
+.ek-scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: rgb(11 18 32 / .4); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); animation: ek-fade var(--ek-t-base) ease-out backwards; }
+.ek-window { width: 100%; max-width: 520px; background: var(--ek-surface); border-radius: var(--ek-r-xl); box-shadow: var(--ek-shadow-pop); overflow: hidden; animation: ek-window var(--ek-t-slow) var(--ek-ease) backwards; }
+.ek-window-body { padding: 24px; }
+.ek-window-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px; background: var(--ek-inset); border-top: 1px solid var(--ek-line); }
+.ek-toast { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 14px; background: var(--ek-surface); border-radius: var(--ek-r-md); box-shadow: var(--ek-shadow-pop); font-size: var(--ek-fs-13); color: var(--ek-ink); animation: ek-toast var(--ek-t-spring) var(--ek-ease-spring) backwards; }
+.ek-toast svg { width: 16px; height: 16px; flex: none; color: var(--ek-live-text); }
+/* A notice inside the page: a tint, a 3px edge in its color, plain words, one action. */
+.ek-notice { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--ek-line); border-left: 3px solid var(--ek-text-3); border-radius: var(--ek-r-md); background: var(--ek-surface); font-size: var(--ek-fs-13); line-height: var(--ek-lh-13); color: var(--ek-text); }
+.ek-notice[data-tone="stop"] { border-color: var(--ek-stop-line); border-left-color: var(--ek-stop); background: var(--ek-stop-bg); }
+.ek-notice[data-tone="warn"] { border-color: var(--ek-warn-line); border-left-color: var(--ek-warn); background: var(--ek-warn-bg); }
+.ek-notice[data-tone="blue"] { border-color: var(--ek-blue-200); border-left-color: var(--ek-blue-600); background: var(--ek-blue-50); }
+.ek-notice { flex-wrap: wrap; }
+.ek-notice > span { flex: 1 1 160px; min-width: 0; }
+.ek-notice > svg { flex: none; }
+.ek-notice > .ek-btn { margin-left: auto; flex: none; }
+
+/* Loading: grey blocks in the exact shape of what is coming, so nothing moves when it lands. */
+.ek-skeleton { position: relative; overflow: hidden; border-radius: 8px; background: #EAEFF5; }
+.ek-skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / .65), transparent); animation: ek-shimmer 1.6s var(--ek-ease-move) infinite; }
+
+/* ==========================================================================
+   Motion
+   Moving between pages is instant: nothing replays when you come back to a page.
+   Motion is for things that happen: a blast starting, a reply landing, a number changing.
+   Only transform (or translate / scale) and opacity move; colors and shadows may change on hover.
+   Never animate left, top, width, height, padding or background-position.
+   An exit is one step faster than its enter. Entrances fill "backwards", never "both"
+   (a finished "both" animation blocks the transition that should play when the thing leaves).
+   Animations stay on for everyone (the owner's Windows has "Animation effects" off and
+   still wants them), so do not add a prefers-reduced-motion switch.
+   ========================================================================== */
+@keyframes ek-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ek-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ek-menu { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes ek-window { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes ek-toast { from { opacity: 0; transform: translateY(16px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes ek-draw { from { scale: var(--draw-from, 1 0); } }
+@keyframes ek-pulse { 0% { transform: scale(1); opacity: .55; } 80%, 100% { transform: scale(2); opacity: 0; } }
+@keyframes ek-ping { 0% { transform: scale(1); opacity: .6; } 75%, 100% { transform: scale(2.8); opacity: 0; } }
+@keyframes ek-flow-x { 0% { transform: translateX(0); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+@keyframes ek-flow-y { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(100%); opacity: 0; } }
+@keyframes ek-row-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes ek-row-flash { 0%, 35% { background-color: var(--ek-blue-50); } 100% { background-color: transparent; } }
+@keyframes ek-shimmer { to { transform: translateX(100%); } }
+
+/* ==========================================================================
+   Data colours (new in 1.2; nothing above this block changed)
+   One meaning per colour in every chart, mark and legend. The values live in
+   tokens.css (--ek-data-*, --ek-ramp-*, --ek-stripe).
+   A number is always ink: the colour goes on a small mark, bar or line beside
+   it, never on the digits. A label sits beside every mark: a legend item or a
+   label at the end of a line. A tooltip repeats the label; it never replaces
+   it. Data marks sit on white cards.
+   For texts, replies, opt-outs and failed texts these meanings replace the
+   1.1 chart notes above (grey volume bars, the series order).
+   Motion: inside an SVG chart a mark may tween its own geometry (a line's
+   path or dash, a ring's arc) for 420ms (--ek-t-data) on first draw and on a
+   data change. Nothing else in a chart animates a size.
+   ========================================================================== */
+/* Name a mark's series with data-series (sent, replies, optouts, failed, neutral, before)
+   or a ramp step with data-step (1 to 4). The mark reads its colour from --ek-series. */
+:where(.ek-chart, .ek-legend, .ek-tip) [data-series="sent"] { --ek-series: var(--ek-data-sent); }
+:where(.ek-chart, .ek-legend, .ek-tip) [data-series="replies"] { --ek-series: var(--ek-data-replies); }
+:where(.ek-chart, .ek-legend, .ek-tip) [data-series="optouts"] { --ek-series: var(--ek-data-optouts); }
+:where(.ek-chart, .ek-legend, .ek-tip) [data-series="failed"] { --ek-series: var(--ek-data-failed); }
+:where(.ek-chart, .ek-legend, .ek-tip) [data-series="neutral"] { --ek-series: var(--ek-data-neutral); }
+:where(.ek-chart, .ek-legend, .ek-tip) [data-series="before"] { --ek-series: var(--ek-data-before); }
+:where(.ek-chart, .ek-legend, .ek-tip) [data-step="1"] { --ek-series: var(--ek-ramp-1); }
+:where(.ek-chart, .ek-legend, .ek-tip) [data-step="2"] { --ek-series: var(--ek-ramp-2); }
+:where(.ek-chart, .ek-legend, .ek-tip) [data-step="3"] { --ek-series: var(--ek-ramp-3); }
+:where(.ek-chart, .ek-legend, .ek-tip) [data-step="4"] { --ek-series: var(--ek-ramp-4); }
+
+/* In an .ek-chart SVG, a bar, line or point that names its series takes its colour. Without a name, or with a
+   name the kit does not know, it keeps its 1.1 colour (the second value in each var()). */
+.ek-chart .bar[data-series], .ek-chart .bar[data-step] { fill: var(--ek-series, #CBD5E1); }
+.ek-chart .bar[data-now]:is([data-series], [data-step]) { fill: var(--ek-series, var(--ek-blue-300)); }
+.ek-chart .line[data-series] { stroke: var(--ek-series, var(--ek-blue-600)); }
+.ek-chart .pt[data-series] { stroke: var(--ek-series, var(--ek-blue-600)); }
+/* The period before: a thinner dashed line, so it never reads as a series of its own. */
+.ek-chart .line[data-series="before"] { stroke-width: 1.5; stroke-dasharray: 4 4; }
+
+/* Legend (1.2): items 16px apart that wrap on narrow screens. Each item is an 8px round mark in its data colour
+   (a 12 by 3 line for a line series: add data-line) and its name, 12px, weight 500, text-2. A share or count
+   goes after the name in a <b> (ink, weight 600). Legends written for 1.1 (items without .ek-legend-item)
+   look exactly as before; move them over when you next touch them, so both apps match. */
+.ek-legend:has(> .ek-legend-item) { gap: 6px 16px; }
+.ek-legend-item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); font-weight: var(--ek-fw-medium); color: var(--ek-text-2); white-space: nowrap; }
+.ek-legend .ek-legend-item > i { flex: none; width: 8px; height: 8px; margin: 0; border-radius: 50%; background: var(--ek-series, var(--ek-data-neutral)); }
+.ek-legend .ek-legend-item > i[data-line] { width: 12px; height: 3px; border-radius: 2px; }
+.ek-legend .ek-legend-item > i[data-line][data-series="before"] { background: repeating-linear-gradient(90deg, var(--ek-data-before) 0 4px, transparent 4px 8px); }
+.ek-legend .ek-legend-item > i.ek-stripe { background: var(--ek-stripe); box-shadow: inset 0 0 0 1px #CBD5E1; }
+.ek-legend-item > b { font-weight: var(--ek-fw-bold); color: var(--ek-ink); font-variant-numeric: tabular-nums; }
+
+/* Tooltip (1.2): the white surface of a menu. A title line, then one row per series: [mark] [name] [number].
+   It never covers the mark it describes: put it beside the mark, and on the other side near an edge.
+   Inside a card or panel that clips (overflow: hidden) keep it inside the plot area, or draw it in a layer on the page body.
+   It moves with the separate `translate` property, so a `transform` that positions it is left alone. */
+.ek-tip { position: absolute; z-index: 30; width: max-content; max-width: 240px; padding: 8px 10px; background: var(--ek-surface); border-radius: var(--ek-r-md); box-shadow: var(--ek-shadow-pop);
+  font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); color: var(--ek-text-2); pointer-events: none; animation: ek-tip-in var(--ek-t-fast) var(--ek-ease) backwards; }
+.ek-tip-title { margin: 0 0 6px; font-weight: var(--ek-fw-bold); color: var(--ek-ink); }
+.ek-tip-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.ek-tip-row + .ek-tip-row { margin-top: 4px; }
+.ek-tip-row > i { width: 8px; height: 8px; border-radius: 50%; background: var(--ek-series, var(--ek-data-neutral)); }
+.ek-tip-row > i.ek-stripe { background: var(--ek-stripe); box-shadow: inset 0 0 0 1px #CBD5E1; }
+.ek-tip-row > span { min-width: 0; font-weight: var(--ek-fw-medium); color: var(--ek-text-2); }
+.ek-tip-row > b { padding-left: 8px; font-weight: var(--ek-fw-bold); color: var(--ek-ink); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+/* Leaving: 80ms, one step faster than the 120ms entrance. Remove it when the transition ends. */
+.ek-tip[data-leaving] { opacity: 0; translate: 0 2px; transition: opacity var(--ek-t-press) var(--ek-ease-exit), translate var(--ek-t-press) var(--ek-ease-exit); }
+
+/* Ordered ramp (1.2): steps of one thing (fastest to slowest, first to last), darkest first, always labelled.
+   .ek-ramp is the stacked bar. Each block takes its share from --n and prints it inside, in a child element:
+   white on steps 1 and 2, ink on steps 3 and 4. A block too narrow for its number prints none, so put the
+   share in its legend item too (.ek-legend-item > b). A "not marked yet" block is .ek-stripe. 2px of white between blocks. */
+.ek-ramp { display: flex; gap: 2px; height: 28px; }
+.ek-ramp > * { display: flex; align-items: center; flex: var(--n, 1) 1 0; min-width: 0; border-radius: 4px; container-type: inline-size;
+  font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); font-weight: var(--ek-fw-bold); white-space: nowrap; color: var(--ek-ink); }
+.ek-ramp > * > * { padding-left: 8px; }
+.ek-ramp > [data-step="1"] { background: var(--ek-ramp-1); color: #fff; }
+.ek-ramp > [data-step="2"] { background: var(--ek-ramp-2); color: #fff; }
+.ek-ramp > [data-step="3"] { background: var(--ek-ramp-3); color: var(--ek-ink); }
+.ek-ramp > [data-step="4"] { background: var(--ek-ramp-4); color: var(--ek-ink); }
+@container (max-width: 35px) { .ek-ramp > * > * { visibility: hidden; } }
+
+/* "Not marked yet" (1.2): quiet grey stripes, never a colour. Static: never animate them. */
+.ek-stripe { background: var(--ek-stripe); }
+
+/* "Discard your changes?" (1.2): the strip at the top of a window (sticky) when someone closes it with unsaved work.
+   The question on the left; on the right two 28px buttons (.ek-btn-sm): quiet "Keep working", which takes the
+   keyboard focus, and danger "Discard". Esc while it shows means Keep working.
+   It is the window's first child, and its sides line up with the window body (24px). */
+.ek-ask { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 24px;
+  background: var(--ek-warn-bg); border-bottom: 1px solid var(--ek-warn-line); animation: ek-ask-in var(--ek-t-base) var(--ek-ease) backwards; }
+.ek-ask-q { flex: 1 1 160px; min-width: 0; margin: 0; font-size: var(--ek-fs-13); line-height: var(--ek-lh-13); font-weight: var(--ek-fw-bold); color: var(--ek-warn-text); }
+.ek-ask-do { display: flex; gap: 8px; margin-left: auto; flex: none; }
+/* Leaving: 120ms, one step faster than the 180ms entrance. */
+.ek-ask[data-leaving] { opacity: 0; translate: 0 4px; transition: opacity var(--ek-t-fast) var(--ek-ease-exit), translate var(--ek-t-fast) var(--ek-ease-exit); }
+/* A window that can be taller than the screen: add data-scroll. The scrim never scrolls, so without it a tall
+   window runs off the top and bottom of the screen, and the strip with it. With it the window scrolls inside
+   itself (at most the screen less the scrim's 24px above and below) and the strip stays on top. */
+.ek-window[data-scroll] { max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
+
+@keyframes ek-tip-in { from { opacity: 0; translate: 0 2px; } to { opacity: 1; translate: none; } }
+@keyframes ek-ask-in { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: none; } }
