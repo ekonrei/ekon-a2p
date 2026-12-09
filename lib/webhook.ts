@@ -54,7 +54,8 @@ export async function send(data: unknown, env: Record<string, string | undefined
   }
   const body = JSON.stringify(data);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const secret = env.A2P_WEBHOOK_SECRET || "";
+  // Trimmed: a space or line break pasted into Railway would otherwise change every signature.
+  const secret = (env.A2P_WEBHOOK_SECRET || "").trim();
   if (secret) headers["X-Webhook-Signature"] = sign(body, secret);
   try {
     const res = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(5000), redirect: "manual" });
