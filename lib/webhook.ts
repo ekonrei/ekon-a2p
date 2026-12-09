@@ -75,7 +75,7 @@ export function notifySubmitted(r: A2PRequest): void {
 /** A made-up submission for the admin page's "Send test webhook" button. */
 export function samplePayload(now = new Date().toISOString()) {
   return payload({
-    location_id: "TestLocation0001", submission_id: `test-${crypto.randomUUID()}`, letter: null, crm_name: "EKON Test Sub-account",
+    location_id: "TestLocation0001", submission_id: `test-${crypto.randomUUID()}`, docs: [], crm_name: "EKON Test Sub-account",
     llcName: "Test Home Buyers LLC", ein: "12-3456789", firstName: "Test", lastName: "Client", phone: "(317) 555-0142", email: "test@example.com",
     street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204",
     status: "received", note: "", history: [], submitted_at: now, updated_at: now,

@@ -32,16 +32,21 @@ export const LABELS: Record<Field, string> = {
   zip: "ZIP code",
 };
 
-/** The client's IRS EIN letter (CP 575 or 147C), kept in private file storage. */
+/** A business document the client uploaded (EIN letter / CP 575, 147C, Articles of Organization), kept in private file storage. */
 export type Letter = { path: string; name: string; type: string; size: number };
-export const cleanLetter = (v: any): Letter | null =>
-  v && typeof v.path === "string" && v.path ? { path: v.path, name: String(v.name ?? "").slice(0, 80), type: String(v.type ?? ""), size: Number(v.size) || 0 } : null;
+export const MAX_DOCS = 10;
+export const cleanDocs = (v: any): Letter[] =>
+  (Array.isArray(v) ? v : v ? [v] : [])
+    .filter((d: any) => d && typeof d.path === "string" && d.path)
+    .map((d: any) => ({ path: d.path, name: String(d.name ?? "").slice(0, 80), type: String(d.type ?? ""), size: Number(d.size) || 0 }))
+    .slice(-MAX_DOCS);
 
 export type A2PRequest = Answers & {
   location_id: string;
   /** A new id each time the client sends the form (first time and after a fix). */
   submission_id: string;
-  letter: Letter | null;
+  /** EIN letter and/or Articles of Organization. At least one is needed. */
+  docs: Letter[];
   crm_name: string;
   status: Status;
   note: string;

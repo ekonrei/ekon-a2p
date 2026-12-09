@@ -28,7 +28,7 @@ const demoRow = (id: string, crm: string, llc: string, first: string, last: stri
   location_id: id, crm_name: crm, llcName: llc, ein: "12-3456789", firstName: first, lastName: last, phone: "(317) 555-0142",
   email: `${first.toLowerCase()}@example.com`, street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204",
   status, note, history: [{ status: "received", at: day(sent) }], submitted_at: day(sent), updated_at: day(0),
-  submission_id: `demo-${id}`, letter: { path: `${id}/1.pdf`, name: "CP575.pdf", type: "application/pdf", size: 182000 },
+  submission_id: `demo-${id}`, docs: [{ path: `${id}/1-0.pdf`, name: "CP575.pdf", type: "application/pdf", size: 182000 }, { path: `${id}/1-1.pdf`, name: "Articles of Organization.pdf", type: "application/pdf", size: 412000 }],
 });
 /** Made-up requests for the preview (?demo). */
 const DEMO: A2PRequest[] = [
@@ -224,15 +224,16 @@ function Detail({ r, demo, onClose, onMove, onDelete }: {
   const needsNote = (to: Status) => (to === "needs_info" || to === "rejected") && !note.trim();
   const all = FIELDS.map((f) => `${LABELS[f]}: ${r[f]}`).join("\n");
   const [letterErr, setLetterErr] = useState<string | null>(null);
-  const openLetter = async () => {
+  const openDoc = async (index: number) => {
     setLetterErr(null);
-    if (demo || !r.letter) return setLetterErr(demo ? "Demo: no real file." : "No EIN letter on file.");
+    const doc = r.docs[index];
+    if (demo || !doc) return setLetterErr(demo ? "Demo: no real file." : "That document isn't on file.");
     try {
-      const blob = await adminBlob({ action: "letter", locationId: r.location_id });
+      const blob = await adminBlob({ action: "doc", locationId: r.location_id, index });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${(r.llcName || "ein-letter").replace(/[^\w.\- ]+/g, "_")} - ${r.letter.name}`;
+      a.download = `${(r.llcName || "documents").replace(/[^\w.\- ]+/g, "_")} - ${doc.name}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -257,11 +258,14 @@ function Detail({ r, demo, onClose, onMove, onDelete }: {
             <div key={f}><dt>{LABELS[f]}</dt><dd><Copy text={r[f]} mono={f === "ein" || f === "zip" || f === "phone"} /></dd></div>
           ))}
         </dl>
-        <div className="letter-row">
-          <span className="letter-ico">{Icon.file(16)}</span>
-          <span className="who"><b>EIN letter</b><span className="ek-caption">{r.letter ? `${r.letter.name} · ${(r.letter.size / 1024 / 1024).toFixed(1)} MB` : "Not on file"}</span></span>
-          {r.letter && <button className="ek-btn copy-btn" onClick={openLetter}>Download</button>}
-        </div>
+        {r.docs.map((d, i) => (
+          <div className="letter-row" key={d.path}>
+            <span className="letter-ico">{Icon.file(16)}</span>
+            <span className="who"><b>{d.name}</b><span className="ek-caption">{(d.size / 1024 / 1024).toFixed(1)} MB</span></span>
+            <button className="ek-btn copy-btn" onClick={() => openDoc(i)}>Download</button>
+          </div>
+        ))}
+        {!r.docs.length && <span className="ek-caption">No documents on file.</span>}
         {letterErr && <div className="err">{letterErr}</div>}
       </div>
 

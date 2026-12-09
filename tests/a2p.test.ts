@@ -30,11 +30,11 @@ test("problems catches each bad answer in plain words", () => {
 });
 
 test("submit needs the confirm tick and good answers", () => {
-  assert.equal(submit(null, "loc12345", good, "", false, NOW, LET, "id-1").ok, false);
-  const bad = submit(null, "loc12345", { ...good, ein: "1" }, "", true, NOW, LET, "id-1");
+  assert.equal(submit(null, "loc12345", good, "", false, NOW, [LET], "id-1").ok, false);
+  const bad = submit(null, "loc12345", { ...good, ein: "1" }, "", true, NOW, [LET], "id-1");
   assert.equal(bad.ok, false);
   if (!bad.ok) assert.ok(bad.problems.ein);
-  const r = submit(null, "loc12345", good, "Ridgeline {{x}}", true, NOW, LET, "id-1");
+  const r = submit(null, "loc12345", good, "Ridgeline {{x}}", true, NOW, [LET], "id-1");
   assert.equal(r.ok, true);
   if (r.ok) {
     assert.equal(r.request.status, "received");
@@ -44,15 +44,15 @@ test("submit needs the confirm tick and good answers", () => {
 });
 
 test("a client can only resend after EKON asks for a fix or it isn't approved", () => {
-  const first = submit(null, "loc12345", good, "Ridgeline", true, NOW, LET, "id-1");
+  const first = submit(null, "loc12345", good, "Ridgeline", true, NOW, [LET], "id-1");
   assert.ok(first.ok);
   if (!first.ok) return;
   for (const s of ["received", "submitted", "approved"] as const) {
-    assert.equal(submit(setStatus(first.request, s, "", NOW), "loc12345", good, "", true, NOW, LET, "id-1").ok, false, s);
+    assert.equal(submit(setStatus(first.request, s, "", NOW), "loc12345", good, "", true, NOW, [LET], "id-1").ok, false, s);
   }
   const fix = setStatus(first.request, "needs_info", "Name must match the EIN letter.", NOW);
   assert.equal(fix.note, "Name must match the EIN letter.");
-  const again = submit(fix, "loc12345", { ...good, llcName: "Ridgeline Home Buyers, LLC" }, "", true, "2026-12-10T00:00:00.000Z", LET, "id-1");
+  const again = submit(fix, "loc12345", { ...good, llcName: "Ridgeline Home Buyers, LLC" }, "", true, "2026-12-10T00:00:00.000Z", [LET], "id-1");
   assert.ok(again.ok);
   if (again.ok) {
     assert.equal(again.request.note, "");
@@ -62,7 +62,7 @@ test("a client can only resend after EKON asks for a fix or it isn't approved", 
 });
 
 test("setStatus only adds history when the status changes", () => {
-  const r = submit(null, "loc12345", good, "", true, NOW, LET, "id-1");
+  const r = submit(null, "loc12345", good, "", true, NOW, [LET], "id-1");
   assert.ok(r.ok);
   if (!r.ok) return;
   assert.equal(setStatus(r.request, "received", "hi", NOW).history.length, 1);
@@ -70,12 +70,13 @@ test("setStatus only adds history when the status changes", () => {
 });
 
 test("a stored row reads back the same, and a junk row is made safe", () => {
-  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW, LET, "id-1");
+  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW, [LET], "id-1");
   assert.ok(r.ok);
   if (!r.ok) return;
-  const row: Record<string, unknown> = { location_id: "loc12345", submission_id: "id-1", letter: LET, crm_name: "Ridgeline", status: "received", note: "", history: r.request.history, submitted_at: NOW, updated_at: NOW,
+  const row: Record<string, unknown> = { location_id: "loc12345", submission_id: "id-1", docs: [LET], crm_name: "Ridgeline", status: "received", note: "", history: r.request.history, submitted_at: NOW, updated_at: NOW,
     llc_name: r.request.llcName, ein: r.request.ein, first_name: "Jordan", last_name: "Price", phone: r.request.phone, email: r.request.email, street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204" };
   assert.deepEqual(shape(row), r.request);
+  assert.deepEqual(shape({ ...row, docs: LET }).docs, [LET], "a single stored file still reads as a list");
   const junk = shape({ location_id: "x", status: "hacked", history: [{ status: "nope" }, null] });
   assert.equal(junk.status, "received");
   assert.deepEqual(junk.history, []);
@@ -83,7 +84,7 @@ test("a stored row reads back the same, and a junk row is made safe", () => {
 
 test("the client view carries their answers and status, nothing else", () => {
   assert.deepEqual(clientView(null), { request: null });
-  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW, LET, "id-1");
+  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW, [LET], "id-1");
   assert.ok(r.ok);
   if (!r.ok) return;
   const v = clientView(r.request).request!;
@@ -97,17 +98,23 @@ import { payload, send, sign } from "../lib/webhook.ts";
 import crypto from "node:crypto";
 import http from "node:http";
 
-test("the EIN letter is needed the first time, and kept when a fix is sent without a new one", () => {
-  const none = submit(null, "loc12345", good, "", true, NOW, null, "id-1");
+test("a document is needed the first time; files sent with a fix are added to the old ones", () => {
+  const none = submit(null, "loc12345", good, "", true, NOW, [], "id-1");
   assert.equal(none.ok, false);
-  if (!none.ok) assert.ok(none.problems.letter);
-  const first = submit(null, "loc12345", good, "", true, NOW, LET, "id-1");
+  if (!none.ok) assert.match(none.problems.docs!, /Articles of Organization/);
+  const six = submit(null, "loc12345", good, "", true, NOW, Array(6).fill(LET), "id-1");
+  assert.equal(six.ok, false);
+  const first = submit(null, "loc12345", good, "", true, NOW, [LET], "id-1");
   assert.ok(first.ok);
   if (!first.ok) return;
-  const again = submit(setStatus(first.request, "needs_info", "fix", NOW), "loc12345", good, "", true, NOW, null, "id-2");
+  const ARTS = { ...LET, path: "loc12345/2-0.pdf", name: "Articles.pdf" };
+  const keep = submit(setStatus(first.request, "needs_info", "fix", NOW), "loc12345", good, "", true, NOW, [], "id-2");
+  assert.ok(keep.ok);
+  if (keep.ok) assert.deepEqual(keep.request.docs, [LET]);
+  const again = submit(setStatus(first.request, "needs_info", "fix", NOW), "loc12345", good, "", true, NOW, [ARTS], "id-2");
   assert.ok(again.ok);
   if (again.ok) {
-    assert.deepEqual(again.request.letter, LET);
+    assert.deepEqual(again.request.docs, [LET, ARTS]);
     assert.equal(again.request.submission_id, "id-2");
   }
 });
@@ -119,13 +126,13 @@ test("only real PDFs and photos pass as the letter", () => {
   assert.equal(sniff(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]))?.type, "image/png");
   assert.equal(sniff(enc("\0\0\0\x18ftypheic"))?.type, "image/heic");
   assert.equal(sniff(enc("<html>not a pdf")), null);
-  assert.match(letterProblem(enc("hello"))!, /isn't supported/);
-  assert.match(letterProblem(null)!, /CP 575/);
+  assert.match(letterProblem(enc("hello"), "x.pdf")!, /x.pdf isn't a PDF/);
+  assert.match(letterProblem(null)!, /empty/);
   assert.equal(letterProblem(enc("%PDF-1.4")), null);
 });
 
 test("webhook payload has the asked-for shape, with nulls for what the form doesn't collect", () => {
-  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW, LET, "sub-1");
+  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW, [LET], "sub-1");
   assert.ok(r.ok);
   if (!r.ok) return;
   const p = payload(r.request);

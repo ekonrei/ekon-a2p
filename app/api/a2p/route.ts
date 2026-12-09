@@ -11,25 +11,25 @@ export const maxDuration = 60;
 
 const json = (data: unknown, status = 200, headers?: Record<string, string>) => NextResponse.json(data, { status, headers });
 
-/** load: JSON. submit: multipart form with "data" (JSON: answers, confirmed, name) and an optional "letter" file. */
-async function read(req: Request): Promise<{ action: string; body: any; file: File | null }> {
+/** load: JSON. submit: multipart form with "data" (JSON: answers, confirmed, name) and any number of "docs" files. */
+async function read(req: Request): Promise<{ action: string; body: any; files: File[] }> {
   if ((req.headers.get("content-type") || "").includes("multipart/form-data")) {
     const f = await req.formData().catch(() => null);
-    if (!f) return { action: "", body: {}, file: null };
+    if (!f) return { action: "", body: {}, files: [] };
     let body: any = {};
     try { body = JSON.parse(String(f.get("data") ?? "{}")); } catch { /* bad JSON counts as empty */ }
-    const file = f.get("letter");
-    return { action: String(f.get("action") ?? ""), body, file: file instanceof File && file.size > 0 ? file : null };
+    const files = f.getAll("docs").filter((x): x is File => x instanceof File && x.size > 0);
+    return { action: String(f.get("action") ?? ""), body, files };
   }
   const body = await req.json().catch(() => ({}));
-  return { action: String(body?.action ?? ""), body, file: null };
+  return { action: String(body?.action ?? ""), body, files: [] };
 }
 
 export async function POST(req: Request) {
   const locationId = readSession(req);
   if (!locationId) return json({ error: "Your session ended. Reloading.", expired: true }, 401);
   const fresh = { "x-session": createSession(locationId) };
-  const { action, body, file } = await read(req);
+  const { action, body, files } = await read(req);
 
   try {
     if (action === "load") return json(clientView(await getRequest(locationId)), 200, fresh);
@@ -38,17 +38,19 @@ export async function POST(req: Request) {
       const existing = await getRequest(locationId);
       const confirmed = body?.confirmed === true;
       // Check everything before the file is stored, so a bad answer never leaves a stray letter behind.
-      const stop = precheck(existing, body?.answers, !!file, confirmed);
+      const stop = precheck(existing, body?.answers, files.length, confirmed);
       if (stop && !stop.ok) return json({ error: stop.error, problems: stop.problems }, 400, fresh);
-      let letter = null;
-      if (file) {
-        if (file.size > 10 * 1024 * 1024) return json({ error: "A few answers need a look.", problems: { letter: "That file is over 10 MB. Try a smaller photo or a PDF." } }, 400, fresh);
+      const all: { bytes: Uint8Array; name: string }[] = [];
+      for (const file of files) {
+        if (file.size > 10 * 1024 * 1024) return json({ error: "A few answers need a look.", problems: { docs: `${file.name} is over 10 MB. Try a smaller photo or a PDF.` } }, 400, fresh);
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const bad = letterProblem(bytes);
-        if (bad) return json({ error: "A few answers need a look.", problems: { letter: bad } }, 400, fresh);
-        letter = await saveLetter(locationId, bytes, file.name);
+        const bad = letterProblem(bytes, file.name);
+        if (bad) return json({ error: "A few answers need a look.", problems: { docs: bad } }, 400, fresh);
+        all.push({ bytes, name: file.name });
       }
-      const result = submit(existing, locationId, body?.answers, body?.name, confirmed, new Date().toISOString(), letter, crypto.randomUUID());
+      const docs = [];
+      for (const [i, d] of all.entries()) docs.push(await saveLetter(locationId, d.bytes, d.name, i));
+      const result = submit(existing, locationId, body?.answers, body?.name, confirmed, new Date().toISOString(), docs, crypto.randomUUID());
       if (!result.ok) return json({ error: result.error, problems: result.problems }, 400, fresh);
       await saveRequest(result.request);
       notifySubmitted(result.request);

@@ -58,15 +58,16 @@ export async function POST(req: Request) {
       return json({ request: next });
     }
 
-    // The EIN letter goes to EKON's browser as a file. It is never sent to the client's side.
-    if (action === "letter") {
-      const bytes = r.letter ? await readLetter(r.letter) : null;
-      if (!bytes || !r.letter) return json({ error: "No EIN letter on file for this request." }, 404);
-      return new NextResponse(bytes as unknown as BodyInit, { headers: { "Content-Type": r.letter.type || "application/octet-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+    // A document goes to EKON's browser as a file. It is never sent to the client's side.
+    if (action === "doc") {
+      const doc = r.docs[Number(body?.index)];
+      const bytes = doc ? await readLetter(doc) : null;
+      if (!bytes || !doc) return json({ error: "That document isn't on file." }, 404);
+      return new NextResponse(bytes as unknown as BodyInit, { headers: { "Content-Type": doc.type || "application/octet-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
     }
 
     if (action === "delete") {
-      await deleteLetters(r.letter ? [r.letter.path] : []);
+      await deleteLetters(r.docs.map((d) => d.path));
       await deleteRequest(locationId);
       return json({ deleted: locationId });
     }

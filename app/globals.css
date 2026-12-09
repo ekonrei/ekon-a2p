@@ -64,6 +64,13 @@ select.ek-input { appearance: none; padding-right: 32px; background-image: url("
 .drop-ico { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--ek-surface); border: 1px solid var(--ek-line); color: var(--ek-blue-600); }
 .drop[data-has] .drop-ico { color: var(--ek-live-text); border-color: var(--ek-live-line); }
 .drop-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--ek-fs-14); line-height: var(--ek-lh-14); overflow-wrap: anywhere; }
+.files { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.files li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--ek-line); border-radius: var(--ek-r-md); background: var(--ek-surface); font-size: var(--ek-fs-13); line-height: var(--ek-lh-13); }
+.files li[data-old] { background: var(--ek-live-bg); border-color: var(--ek-live-line); }
+.f-ico { color: var(--ek-blue-600); }
+.files li[data-old] .f-ico { color: var(--ek-live-text); }
+.f-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ek-ink); }
+.letter-row + .letter-row { margin-top: -2px; }
 .lbl[data-bad] .drop { border-color: var(--ek-stop); }
 .send { display: flex; flex-direction: column; gap: 14px; }
 .confirm { display: flex; gap: 10px; align-items: flex-start; font-size: var(--ek-fs-14); line-height: var(--ek-lh-14); color: var(--ek-text); cursor: pointer; }

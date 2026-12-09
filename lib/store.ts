@@ -2,7 +2,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { env } from "./env.ts";
-import { cleanLetter, FIELDS, isStatus, tidy, type A2PRequest } from "./request.ts";
+import { cleanDocs, FIELDS, isStatus, tidy, type A2PRequest } from "./request.ts";
 
 export class StoreError extends Error {
   setup: boolean;
@@ -13,7 +13,7 @@ export class StoreError extends Error {
 }
 
 const TABLE = "a2p_requests";
-const COLS = ["location_id", "submission_id", "letter", "crm_name", "status", "note", "history", "submitted_at", "updated_at", "llc_name", "ein", "first_name", "last_name", "phone", "email", "street", "city", "state", "zip"].join(",");
+const COLS = ["location_id", "submission_id", "docs", "crm_name", "status", "note", "history", "submitted_at", "updated_at", "llc_name", "ein", "first_name", "last_name", "phone", "email", "street", "city", "state", "zip"].join(",");
 
 // The table uses snake_case; the app uses the field names in request.ts.
 const DB: Record<(typeof FIELDS)[number], string> = {
@@ -77,7 +77,7 @@ export function shape(row: any): A2PRequest {
     ...answers,
     location_id: String(row?.location_id ?? ""),
     submission_id: String(row?.submission_id ?? ""),
-    letter: cleanLetter(row?.letter),
+    docs: cleanDocs(row?.docs),
     crm_name: String(row?.crm_name ?? "").slice(0, 80),
     status: isStatus(row?.status) ? row.status : "received",
     note: String(row?.note ?? "").slice(0, 1000),
@@ -89,7 +89,7 @@ export function shape(row: any): A2PRequest {
 
 function toRow(r: A2PRequest) {
   const out: Record<string, unknown> = {
-    location_id: r.location_id, submission_id: r.submission_id, letter: r.letter, crm_name: r.crm_name, status: r.status, note: r.note, history: r.history, submitted_at: r.submitted_at, updated_at: r.updated_at,
+    location_id: r.location_id, submission_id: r.submission_id, docs: r.docs, crm_name: r.crm_name, status: r.status, note: r.note, history: r.history, submitted_at: r.submitted_at, updated_at: r.updated_at,
   };
   for (const f of FIELDS) out[DB[f]] = r[f];
   return out;

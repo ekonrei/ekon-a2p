@@ -1,4 +1,4 @@
-// The client's IRS EIN letter (CP 575, or the 147C copy). Kept in a private Supabase Storage bucket; only EKON's admin page reads it.
+// The client's business documents (EIN letter / CP 575, 147C, Articles of Organization). Kept in a private Supabase Storage bucket; only EKON's admin page reads it.
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { env } from "./env.ts";
@@ -23,10 +23,10 @@ export function sniff(b: Uint8Array): { type: string; ext: string } | null {
 }
 
 /** Plain-words problem with an uploaded file, or null when it can be kept. */
-export function letterProblem(bytes: Uint8Array | null): string | null {
-  if (!bytes || bytes.length === 0) return "Add your EIN letter (CP 575). A clear photo or a PDF both work.";
-  if (bytes.length > MAX_BYTES) return "That file is over 10 MB. Try a smaller photo or a PDF.";
-  if (!sniff(bytes)) return "That file type isn't supported. Upload a PDF or a photo (JPG, PNG or HEIC).";
+export function letterProblem(bytes: Uint8Array | null, name = "That file"): string | null {
+  if (!bytes || bytes.length === 0) return `${name} is empty.`;
+  if (bytes.length > MAX_BYTES) return `${name} is over 10 MB. Try a smaller photo or a PDF.`;
+  if (!sniff(bytes)) return `${name} isn't a PDF or a photo (JPG, PNG or HEIC).`;
   return null;
 }
 
@@ -54,10 +54,10 @@ async function storage(p: string, init: RequestInit): Promise<Response> {
   }
 }
 
-/** Saves the letter under the sub-account's folder. Each send gets its own file, so an older one is never overwritten. */
-export async function saveLetter(locationId: string, bytes: Uint8Array, name: string): Promise<Letter> {
+/** Saves a document under the sub-account's folder. Every file gets its own name, so an older one is never overwritten. */
+export async function saveLetter(locationId: string, bytes: Uint8Array, name: string, n = 0): Promise<Letter> {
   const kind = sniff(bytes)!;
-  const p = `${locationId}/${Date.now()}.${kind.ext}`;
+  const p = `${locationId}/${Date.now()}-${n}.${kind.ext}`;
   const dir = localDir();
   if (dir) {
     await fs.mkdir(path.join(dir, locationId), { recursive: true });
@@ -66,15 +66,15 @@ export async function saveLetter(locationId: string, bytes: Uint8Array, name: st
     const res = await storage(`object/${BUCKET}/${p}`, { method: "POST", headers: { "Content-Type": kind.type, "x-upsert": "false" }, body: bytes as unknown as BodyInit });
     if (!res.ok) {
       const t = await res.text();
-      if (/bucket not found|not found/i.test(t)) throw new StoreError("One setup step is left: run supabase/a2p_requests.sql in Supabase again. It makes the private folder for EIN letters.", true);
-      throw new StoreError(`Couldn't save the EIN letter (storage error ${res.status}).`);
+      if (/bucket not found|not found/i.test(t)) throw new StoreError("One setup step is left: run supabase/a2p_requests.sql in Supabase again. It makes the private folder for business documents.", true);
+      throw new StoreError(`Couldn't save your document (storage error ${res.status}).`);
     }
   }
   return { path: p, name: cleanName(name), type: kind.type, size: bytes.length };
 }
 
 export async function readLetter(l: Letter): Promise<Uint8Array | null> {
-  if (!/^[A-Za-z0-9]{8,40}\/\d+\.(pdf|png|jpg|heic|webp)$/.test(l.path)) return null;
+  if (!/^[A-Za-z0-9]{8,40}\/\d+(-\d+)?\.(pdf|png|jpg|heic|webp)$/.test(l.path)) return null;
   const dir = localDir();
   if (dir) {
     try {
