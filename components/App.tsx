@@ -2,10 +2,11 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { blankAnswers, LABELS, STATUS_TEXT, US_STATES, type Answers, type Field, type Status } from "@/lib/request";
-import { ApiError, call, signIn } from "./api";
+import { ApiError, call, callForm, signIn } from "./api";
 import { Icon } from "./icons";
 
-type Mine = { status: Status; note: string; submittedAt: string; updatedAt: string; history: { status: Status; at: string }[]; answers: Answers };
+type Mine = { status: Status; note: string; submittedAt: string; updatedAt: string; history: { status: Status; at: string }[]; answers: Answers; letter: { name: string } | null };
+type Problems = Partial<Record<Field | "letter", string>>;
 type Phase = "boot" | "outside" | "ready" | "fail";
 
 /** Made-up answers for the previews (?demo=form|blank|received|submitted|needs_info|approved|rejected). */
@@ -38,7 +39,7 @@ export default function App() {
         const history = [{ status: "received" as Status, at: day(3) }];
         if (s !== "received") history.push({ status: "submitted", at: day(2) });
         if (s !== "received" && s !== "submitted") history.push({ status: s, at: day(0) });
-        setMine({ status: s, note: DEMO_NOTES[s] ?? "", submittedAt: day(3), updatedAt: day(0), history, answers: DEMO_ANSWERS });
+        setMine({ status: s, note: DEMO_NOTES[s] ?? "", submittedAt: day(3), updatedAt: day(0), history, answers: DEMO_ANSWERS, letter: { name: "CP575-Ridgeline.pdf" } });
       }
       setPhase("ready");
       return;
@@ -104,7 +105,9 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
   start: Answers; fix: Mine | null; demo: boolean; crmName: string; onCancel?: () => void; onDone: (m: Mine) => void;
 }) {
   const [a, setA] = useState<Answers>(start);
-  const [errs, setErrs] = useState<Partial<Record<Field, string>>>({});
+  const [errs, setErrs] = useState<Problems>({});
+  const [file, setFile] = useState<File | null>(null);
+  const [drag, setDrag] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -121,26 +124,42 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
     try {
       if (demo) {
         const now = new Date().toISOString();
-        onDone({ status: "received", note: "", submittedAt: now, updatedAt: now, history: [...(fix?.history ?? []), { status: "received", at: now }], answers: a });
+        onDone({ status: "received", note: "", submittedAt: now, updatedAt: now, history: [...(fix?.history ?? []), { status: "received", at: now }], answers: a, letter: file ? { name: file.name } : fix?.letter ?? null });
         return;
       }
-      const d = await call<{ request: Mine }>({ action: "submit", answers: a, confirmed, name: crmName });
+      const form = new FormData();
+      form.set("action", "submit");
+      form.set("data", JSON.stringify({ answers: a, confirmed, name: crmName }));
+      if (file) form.set("letter", file);
+      const d = await callForm<{ request: Mine }>(form);
       onDone(d.request);
     } catch (e) {
-      setErr((e as ApiError).message);
+      const x = e as ApiError & { problems?: Problems };
+      if (x.problems) setErrs(x.problems);
+      setErr(x.message);
     } finally {
       setBusy(false);
     }
   };
 
   // The same checks run here first, so problems show beside each box before anything is sent.
+  const pick = (f: File | null | undefined) => {
+    if (!f) return;
+    setFile(f);
+    setErrs((x) => ({ ...x, letter: f.size > 10 * 1024 * 1024 ? "That file is over 10 MB. Try a smaller photo or a PDF." : undefined }));
+  };
+
   const check = (e: React.FormEvent) => {
-    const p = localProblems(a);
+    const p: Problems = localProblems(a);
+    // The filled-in preview skips the file so it can be sent as is; a blank preview asks for it like the real form.
+    if (!file && !fix?.letter && !(demo && a.llcName === DEMO_ANSWERS.llcName)) p.letter = "Add your EIN letter (CP 575). A clear photo or a PDF both work.";
+    if (file && file.size > 10 * 1024 * 1024) p.letter = "That file is over 10 MB. Try a smaller photo or a PDF.";
     setErrs(p);
     if (Object.keys(p).length) {
       e.preventDefault();
       setErr("A few answers need a look.");
       document.getElementById(`f-${Object.keys(p)[0]}`)?.focus();
+      document.getElementById(`f-${Object.keys(p)[0]}`)?.scrollIntoView({ block: "center" });
       return;
     }
     if (!confirmed) {
@@ -181,10 +200,25 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
 
       <form className="stack" onSubmit={check} noValidate>
         <section className="ek-card group rise" style={{ ["--i" as any]: 1 }}>
-          <div className="g-head"><span className="g-num">1</span><div><h2 className="ek-h">Your LLC</h2><p className="ek-caption">Type both exactly as they appear on the EIN letter the IRS sent you.</p></div></div>
+          <div className="g-head"><span className="g-num">1</span><div><h2 className="ek-h">Your LLC</h2><p className="ek-caption">Type both exactly as they appear on the EIN letter the IRS sent you, then add the letter.</p></div></div>
           <div className="grid2">
             {field("llcName", { placeholder: "Ridgeline Home Buyers LLC", autoComplete: "organization" })}
             {field("ein", { placeholder: "12-3456789", inputMode: "numeric", autoComplete: "off" }, "9 digits. It's on your IRS EIN letter (CP 575 or 147C).")}
+          </div>
+          <div className="lbl" data-bad={errs.letter ? "" : undefined}>
+            <span className="ek-field-label">EIN letter (CP 575)</span>
+            <label id="f-letter" tabIndex={0} className="drop" data-drag={drag || undefined} data-has={file || fix?.letter ? "" : undefined}
+              onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+              onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}>
+              <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,image/webp,.pdf,.jpg,.jpeg,.png,.heic" onChange={(e) => pick(e.target.files?.[0])} />
+              <span className="drop-ico">{file || fix?.letter ? Icon.done(20) : Icon.upload(20)}</span>
+              <span className="drop-text">
+                {file ? <><b>{file.name}</b><span className="ek-caption">{(file.size / 1024 / 1024).toFixed(1)} MB. Click to pick a different file.</span></>
+                  : fix?.letter ? <><b>On file: {fix.letter.name}</b><span className="ek-caption">Upload a new one only if EKON asked for it.</span></>
+                  : <><b>Upload a photo or PDF of your letter</b><span className="ek-caption">Drag it here or click. PDF, JPG, PNG or HEIC, up to 10 MB. The IRS 147C letter works too.</span></>}
+              </span>
+            </label>
+            {errs.letter && <span className="f-err">{errs.letter}</span>}
           </div>
         </section>
 
@@ -275,6 +309,7 @@ function Tracker({ mine, onFix }: { mine: Mine; onFix: () => void }) {
     ["Phone", a.phone],
     ["Email", a.email],
     ["Address", `${a.street}, ${a.city}, ${a.state} ${a.zip}`],
+    ["EIN letter", mine.letter ? mine.letter.name : "Not on file"],
   ];
 
   return (

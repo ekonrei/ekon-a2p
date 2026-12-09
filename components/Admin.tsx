@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { daysSince, FIELDS, LABELS, STATUS_TEXT, type A2PRequest, type Status } from "@/lib/request";
-import { admin, ApiError } from "./api";
+import { admin, adminBlob, ApiError } from "./api";
 import { Icon } from "./icons";
 
 type Filter = "todo" | "carriers" | "fix" | "done" | "all";
@@ -28,6 +28,7 @@ const demoRow = (id: string, crm: string, llc: string, first: string, last: stri
   location_id: id, crm_name: crm, llcName: llc, ein: "12-3456789", firstName: first, lastName: last, phone: "(317) 555-0142",
   email: `${first.toLowerCase()}@example.com`, street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204",
   status, note, history: [{ status: "received", at: day(sent) }], submitted_at: day(sent), updated_at: day(0),
+  submission_id: `demo-${id}`, letter: { path: `${id}/1.pdf`, name: "CP575.pdf", type: "application/pdf", size: 182000 },
 });
 /** Made-up requests for the preview (?demo). */
 const DEMO: A2PRequest[] = [
@@ -47,6 +48,9 @@ export default function Admin() {
   const [all, setAll] = useState<A2PRequest[]>([]);
   const [filter, setFilter] = useState<Filter>("todo");
   const [open, setOpen] = useState<string | null>(null);
+  const [hook, setHook] = useState<boolean | null>(null);
+  const [hookMsg, setHookMsg] = useState<{ tone: "live" | "stop"; text: string } | null>(null);
+  const [hookBusy, setHookBusy] = useState(false);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -59,8 +63,9 @@ export default function Admin() {
   }, []);
 
   const load = useCallback(async () => {
-    const d = await admin<{ requests: A2PRequest[] }>({ action: "list" });
+    const d = await admin<{ requests: A2PRequest[]; webhook: boolean }>({ action: "list" });
     setAll(d.requests);
+    setHook(d.webhook);
   }, []);
 
   const signin = async (e: React.FormEvent) => {
@@ -91,6 +96,26 @@ export default function Admin() {
       put((await admin<{ request: A2PRequest }>({ action: "status", locationId: r.location_id, status: to, note })).request);
     } catch (e) {
       setErr((e as ApiError).message);
+    }
+  };
+
+  const testHook = async () => {
+    setHookBusy(true);
+    setHookMsg(null);
+    try {
+      if (demo) {
+        setHookMsg({ tone: "live", text: "Demo: a real test would send one made-up submission to your webhook." });
+        return;
+      }
+      const d = await admin<{ result: { sent: boolean; status?: number; ok?: boolean; reason?: string } }>({ action: "webhook_test" });
+      const r = d.result;
+      setHookMsg(!r.sent ? { tone: "stop", text: `Not sent: ${r.reason}` }
+        : r.ok ? { tone: "live", text: `Sent. Your webhook answered ${r.status}.` }
+        : { tone: "stop", text: `Sent, but your webhook answered ${r.status}. Check its signing secret and logs.` });
+    } catch (e) {
+      setHookMsg({ tone: "stop", text: (e as ApiError).message });
+    } finally {
+      setHookBusy(false);
     }
   };
 
@@ -138,6 +163,7 @@ export default function Admin() {
         </div>
         <div className="ek-bar-end">
           {demo && <span className="ek-pill" data-tone="blue">Demo: made-up clients</span>}
+          <button className="ek-btn ek-btn-quiet" onClick={testHook} disabled={hookBusy} title={hook === false ? "A2P_WEBHOOK_URL isn't set in Railway yet." : "Sends one made-up submission to your webhook."}>{hookBusy && <span className="spinner" />}Send test webhook</button>
           {!demo && <button className="ek-btn ek-btn-quiet" onClick={() => load().catch((e) => setErr(e.message))}>Refresh</button>}
         </div>
       </header>
@@ -150,6 +176,7 @@ export default function Admin() {
         </div>
 
         {err && <div className="ek-notice" data-tone="stop">{Icon.alert(16)}<span>{err}</span></div>}
+        {hookMsg && <div className="ek-notice" data-tone={hookMsg.tone}>{hookMsg.tone === "live" ? Icon.done(16) : Icon.alert(16)}<span>{hookMsg.text}</span></div>}
 
         <div className="admin-grid" data-open={current ? "" : undefined}>
           <section className="ek-panel rise">
@@ -180,15 +207,15 @@ export default function Admin() {
             </div>
           </section>
 
-          {current && <Detail key={current.location_id + current.status} r={current} onClose={() => setOpen(null)} onMove={move} onDelete={remove} />}
+          {current && <Detail key={current.location_id + current.status} r={current} demo={demo} onClose={() => setOpen(null)} onMove={move} onDelete={remove} />}
         </div>
       </main>
     </div>
   );
 }
 
-function Detail({ r, onClose, onMove, onDelete }: {
-  r: A2PRequest; onClose: () => void; onMove: (r: A2PRequest, to: Status, note: string) => Promise<void>; onDelete: (r: A2PRequest) => Promise<void>;
+function Detail({ r, demo, onClose, onMove, onDelete }: {
+  r: A2PRequest; demo: boolean; onClose: () => void; onMove: (r: A2PRequest, to: Status, note: string) => Promise<void>; onDelete: (r: A2PRequest) => Promise<void>;
 }) {
   const [note, setNote] = useState(r.note);
   const [busy, setBusy] = useState<Status | null>(null);
@@ -196,6 +223,24 @@ function Detail({ r, onClose, onMove, onDelete }: {
   const s = STATUS_TEXT[r.status];
   const needsNote = (to: Status) => (to === "needs_info" || to === "rejected") && !note.trim();
   const all = FIELDS.map((f) => `${LABELS[f]}: ${r[f]}`).join("\n");
+  const [letterErr, setLetterErr] = useState<string | null>(null);
+  const openLetter = async () => {
+    setLetterErr(null);
+    if (demo || !r.letter) return setLetterErr(demo ? "Demo: no real file." : "No EIN letter on file.");
+    try {
+      const blob = await adminBlob({ action: "letter", locationId: r.location_id });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(r.llcName || "ein-letter").replace(/[^\w.\- ]+/g, "_")} - ${r.letter.name}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      setLetterErr((e as ApiError).message);
+    }
+  };
 
   return (
     <aside className="ek-card detail rise">
@@ -212,6 +257,12 @@ function Detail({ r, onClose, onMove, onDelete }: {
             <div key={f}><dt>{LABELS[f]}</dt><dd><Copy text={r[f]} mono={f === "ein" || f === "zip" || f === "phone"} /></dd></div>
           ))}
         </dl>
+        <div className="letter-row">
+          <span className="letter-ico">{Icon.file(16)}</span>
+          <span className="who"><b>EIN letter</b><span className="ek-caption">{r.letter ? `${r.letter.name} · ${(r.letter.size / 1024 / 1024).toFixed(1)} MB` : "Not on file"}</span></span>
+          {r.letter && <button className="ek-btn copy-btn" onClick={openLetter}>Download</button>}
+        </div>
+        {letterErr && <div className="err">{letterErr}</div>}
       </div>
 
       <div className="d-sec">

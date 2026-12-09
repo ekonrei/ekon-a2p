@@ -7,5 +7,6 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SESSION_SECRET", "EMBED_KEY", "ADMIN_SETUP_KEY"].filter((k) => !process.env[k]);
   const storage = await storeOk();
-  return NextResponse.json({ ok: storage && missing.length === 0, storage, missing });
+  // The webhook is optional: it shows here so EKON can see it is switched on.
+  return NextResponse.json({ ok: storage && missing.length === 0, storage, missing, webhook: !!process.env.A2P_WEBHOOK_URL, webhookSigned: !!process.env.A2P_WEBHOOK_SECRET });
 }

@@ -5,6 +5,8 @@ import { setStatus } from "@/lib/flow";
 import { isStatus } from "@/lib/request";
 import { createAdminSession, LOCATION_ID_RE, readAdminSession } from "@/lib/session";
 import { deleteRequest, getRequest, listAll, saveRequest, StoreError } from "@/lib/store";
+import { deleteLetters, readLetter } from "@/lib/letter";
+import { samplePayload, send } from "@/lib/webhook";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +37,14 @@ export async function POST(req: Request) {
 
     if (!readAdminSession(req)) return json({ error: "Signed out. Enter the setup key again.", expired: true }, 401);
 
-    if (action === "list") return json({ requests: await listAll() });
+    if (action === "list") return json({ requests: await listAll(), webhook: !!process.env.A2P_WEBHOOK_URL });
+
+    // Sends one made-up submission to A2P_WEBHOOK_URL, so EKON can check the signature and payload end to end.
+    if (action === "webhook_test") {
+      const data = samplePayload();
+      const res = await send(data);
+      return json({ result: res, payload: data });
+    }
 
     const locationId = String(body?.locationId ?? "").trim();
     if (!LOCATION_ID_RE.test(locationId)) return json({ error: "Unknown sub-account." }, 400);
@@ -49,7 +58,15 @@ export async function POST(req: Request) {
       return json({ request: next });
     }
 
+    // The EIN letter goes to EKON's browser as a file. It is never sent to the client's side.
+    if (action === "letter") {
+      const bytes = r.letter ? await readLetter(r.letter) : null;
+      if (!bytes || !r.letter) return json({ error: "No EIN letter on file for this request." }, 404);
+      return new NextResponse(bytes as unknown as BodyInit, { headers: { "Content-Type": r.letter.type || "application/octet-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+    }
+
     if (action === "delete") {
+      await deleteLetters(r.letter ? [r.letter.path] : []);
       await deleteRequest(locationId);
       return json({ deleted: locationId });
     }

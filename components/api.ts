@@ -40,6 +40,35 @@ export async function call<T = any>(body: Record<string, unknown>, retried = fal
   return data as T;
 }
 
+/** Sends a form with a file. Same session rules as call(). */
+export async function callForm<T = any>(form: FormData, retried = false): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch("/api/a2p", { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+  } catch {
+    throw new ApiError("Can't reach EKON right now. Check your connection.", 0);
+  }
+  const fresh = res.headers.get("x-session");
+  if (fresh) token = fresh;
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.expired && creds && !retried) {
+    await signIn(creds.locationId, creds.k);
+    return callForm<T>(form, true);
+  }
+  if (!res.ok) throw Object.assign(new ApiError(data.error || "Something went wrong.", res.status, !!data.setup), { problems: data.problems });
+  return data as T;
+}
+
+/** Fetches a file from the admin API (the EIN letter) as a blob. */
+export async function adminBlob(body: Record<string, unknown>): Promise<Blob> {
+  const res = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json", ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}) }, body: JSON.stringify(body) });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(data.error || "Couldn't open the file.", res.status);
+  }
+  return res.blob();
+}
+
 let adminToken: string | null = null;
 export async function admin<T = any>(body: Record<string, unknown>): Promise<T> {
   let res: Response;

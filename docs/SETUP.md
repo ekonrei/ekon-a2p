@@ -15,8 +15,11 @@ About 10 minutes, once. Every new client after that needs nothing here.
    EMBED_KEY=${{ekon-sendblaster.EMBED_KEY}}
    ADMIN_SETUP_KEY=${{ekon-sendblaster.ADMIN_SETUP_KEY}}
    SESSION_SECRET=PASTE-A-NEW-RANDOM-VALUE
+   A2P_WEBHOOK_URL=https://YOUR-WEBHOOK-ADDRESS
+   A2P_WEBHOOK_SECRET=YOUR-SIGNING-SECRET
    ```
    For `SESSION_SECRET`, open **generate-secret.vercel.app/32** and paste what it shows.
+   The two `A2P_WEBHOOK_` lines are optional: leave them out and no webhook is sent. The webhook address must start with `https://`.
 3. Click **Deploy**. Then **Settings**, **Networking**, **Generate Domain**. That address is YOUR-APP-URL.
 4. Open `YOUR-APP-URL/api/health`. It should say `"ok":true`.
 
@@ -28,8 +31,15 @@ About 10 minutes, once. Every new client after that needs nothing here.
 
 ## Working the requests
 1. Open `YOUR-APP-URL/admin` and enter your setup key.
-2. **To submit** lists new requests, oldest first. Click one, then click any field to copy it into HighLevel's A2P screens.
+2. **To submit** lists new requests, oldest first. Click one, then click any field to copy it into HighLevel's A2P screens. **Download** gets the client's EIN letter (CP 575) so you can check the LLC name matches it letter for letter.
 3. After you submit it in HighLevel, click **Mark submitted**. When the carriers approve it, click **Mark approved**.
 4. If something is wrong, write a note and click **Ask client for a fix**. The client sees your note word for word, fixes their answers and sends it again.
+
+## The webhook
+Every time a client sends the form (the first time and after a fix), the app POSTs JSON to `A2P_WEBHOOK_URL` with
+`event: "a2p_request.submitted"`, the client, the business (LLC name, EIN, address) and the sub-account name. It is signed like
+Stripe: header `X-Webhook-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with A2P_WEBHOOK_SECRET>`.
+A webhook that is down or slow (5-second limit) never stops the client's form. On `/admin`, **Send test webhook** sends one
+made-up submission and shows what your webhook answered.
 
 Previews with made-up data: `YOUR-APP-URL/?demo=form`, `?demo=received`, `?demo=needs_info`, `?demo=approved`, and `YOUR-APP-URL/admin?demo`.

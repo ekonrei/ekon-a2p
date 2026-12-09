@@ -9,6 +9,7 @@ const good = {
   email: "Jordan@Example.com", street: "450 Market St", city: "Indianapolis", state: "in", zip: "46204",
 };
 const NOW = "2026-12-09T22:00:00.000Z";
+const LET = { path: "loc12345/1.pdf", name: "CP575.pdf", type: "application/pdf", size: 1000 };
 
 test("tidy puts EIN, phone, email and state in one format", () => {
   const a = tidy(good);
@@ -29,11 +30,11 @@ test("problems catches each bad answer in plain words", () => {
 });
 
 test("submit needs the confirm tick and good answers", () => {
-  assert.equal(submit(null, "loc12345", good, "", false, NOW).ok, false);
-  const bad = submit(null, "loc12345", { ...good, ein: "1" }, "", true, NOW);
+  assert.equal(submit(null, "loc12345", good, "", false, NOW, LET, "id-1").ok, false);
+  const bad = submit(null, "loc12345", { ...good, ein: "1" }, "", true, NOW, LET, "id-1");
   assert.equal(bad.ok, false);
   if (!bad.ok) assert.ok(bad.problems.ein);
-  const r = submit(null, "loc12345", good, "Ridgeline {{x}}", true, NOW);
+  const r = submit(null, "loc12345", good, "Ridgeline {{x}}", true, NOW, LET, "id-1");
   assert.equal(r.ok, true);
   if (r.ok) {
     assert.equal(r.request.status, "received");
@@ -43,15 +44,15 @@ test("submit needs the confirm tick and good answers", () => {
 });
 
 test("a client can only resend after EKON asks for a fix or it isn't approved", () => {
-  const first = submit(null, "loc12345", good, "Ridgeline", true, NOW);
+  const first = submit(null, "loc12345", good, "Ridgeline", true, NOW, LET, "id-1");
   assert.ok(first.ok);
   if (!first.ok) return;
   for (const s of ["received", "submitted", "approved"] as const) {
-    assert.equal(submit(setStatus(first.request, s, "", NOW), "loc12345", good, "", true, NOW).ok, false, s);
+    assert.equal(submit(setStatus(first.request, s, "", NOW), "loc12345", good, "", true, NOW, LET, "id-1").ok, false, s);
   }
   const fix = setStatus(first.request, "needs_info", "Name must match the EIN letter.", NOW);
   assert.equal(fix.note, "Name must match the EIN letter.");
-  const again = submit(fix, "loc12345", { ...good, llcName: "Ridgeline Home Buyers, LLC" }, "", true, "2026-12-10T00:00:00.000Z");
+  const again = submit(fix, "loc12345", { ...good, llcName: "Ridgeline Home Buyers, LLC" }, "", true, "2026-12-10T00:00:00.000Z", LET, "id-1");
   assert.ok(again.ok);
   if (again.ok) {
     assert.equal(again.request.note, "");
@@ -61,7 +62,7 @@ test("a client can only resend after EKON asks for a fix or it isn't approved", 
 });
 
 test("setStatus only adds history when the status changes", () => {
-  const r = submit(null, "loc12345", good, "", true, NOW);
+  const r = submit(null, "loc12345", good, "", true, NOW, LET, "id-1");
   assert.ok(r.ok);
   if (!r.ok) return;
   assert.equal(setStatus(r.request, "received", "hi", NOW).history.length, 1);
@@ -69,10 +70,10 @@ test("setStatus only adds history when the status changes", () => {
 });
 
 test("a stored row reads back the same, and a junk row is made safe", () => {
-  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW);
+  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW, LET, "id-1");
   assert.ok(r.ok);
   if (!r.ok) return;
-  const row: Record<string, unknown> = { location_id: "loc12345", crm_name: "Ridgeline", status: "received", note: "", history: r.request.history, submitted_at: NOW, updated_at: NOW,
+  const row: Record<string, unknown> = { location_id: "loc12345", submission_id: "id-1", letter: LET, crm_name: "Ridgeline", status: "received", note: "", history: r.request.history, submitted_at: NOW, updated_at: NOW,
     llc_name: r.request.llcName, ein: r.request.ein, first_name: "Jordan", last_name: "Price", phone: r.request.phone, email: r.request.email, street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204" };
   assert.deepEqual(shape(row), r.request);
   const junk = shape({ location_id: "x", status: "hacked", history: [{ status: "nope" }, null] });
@@ -82,11 +83,83 @@ test("a stored row reads back the same, and a junk row is made safe", () => {
 
 test("the client view carries their answers and status, nothing else", () => {
   assert.deepEqual(clientView(null), { request: null });
-  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW);
+  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW, LET, "id-1");
   assert.ok(r.ok);
   if (!r.ok) return;
   const v = clientView(r.request).request!;
   assert.equal(v.status, "received");
   assert.equal(v.answers.ein, "12-3456789");
   assert.equal((v as any).location_id, undefined);
+});
+
+import { letterProblem, sniff } from "../lib/letter.ts";
+import { payload, send, sign } from "../lib/webhook.ts";
+import crypto from "node:crypto";
+import http from "node:http";
+
+test("the EIN letter is needed the first time, and kept when a fix is sent without a new one", () => {
+  const none = submit(null, "loc12345", good, "", true, NOW, null, "id-1");
+  assert.equal(none.ok, false);
+  if (!none.ok) assert.ok(none.problems.letter);
+  const first = submit(null, "loc12345", good, "", true, NOW, LET, "id-1");
+  assert.ok(first.ok);
+  if (!first.ok) return;
+  const again = submit(setStatus(first.request, "needs_info", "fix", NOW), "loc12345", good, "", true, NOW, null, "id-2");
+  assert.ok(again.ok);
+  if (again.ok) {
+    assert.deepEqual(again.request.letter, LET);
+    assert.equal(again.request.submission_id, "id-2");
+  }
+});
+
+test("only real PDFs and photos pass as the letter", () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  assert.equal(sniff(enc("%PDF-1.7 rest"))?.type, "application/pdf");
+  assert.equal(sniff(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0]))?.type, "image/jpeg");
+  assert.equal(sniff(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]))?.type, "image/png");
+  assert.equal(sniff(enc("\0\0\0\x18ftypheic"))?.type, "image/heic");
+  assert.equal(sniff(enc("<html>not a pdf")), null);
+  assert.match(letterProblem(enc("hello"))!, /isn't supported/);
+  assert.match(letterProblem(null)!, /CP 575/);
+  assert.equal(letterProblem(enc("%PDF-1.4")), null);
+});
+
+test("webhook payload has the asked-for shape, with nulls for what the form doesn't collect", () => {
+  const r = submit(null, "loc12345", good, "Ridgeline", true, NOW, LET, "sub-1");
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const p = payload(r.request);
+  assert.deepEqual(p, {
+    event: "a2p_request.submitted", submissionId: "sub-1", submittedAt: NOW,
+    client: { fullName: "Jordan Price", email: "jordan@example.com", stripeEmail: null, phone: "(317) 555-0142" },
+    business: { legalName: "Ridgeline Home Buyers LLC", dbaName: null, ein: "12-3456789", entityType: "LLC", website: null,
+      address: { street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204", country: "US" } },
+    a2p: { subAccountName: "Ridgeline", notes: null },
+  });
+});
+
+test("signature is Stripe-style t=...,v1=HMAC(t.body)", () => {
+  const sig = sign('{"a":1}', "shh", 1700000000);
+  const v1 = crypto.createHmac("sha256", "shh").update('1700000000.{"a":1}').digest("hex");
+  assert.equal(sig, `t=1700000000,v1=${v1}`);
+});
+
+test("send skips with no URL, refuses plain http, and delivers a signed body", async () => {
+  assert.deepEqual(await send({}, {}), { sent: false, reason: "A2P_WEBHOOK_URL isn't set." });
+  assert.equal((await send({}, { A2P_WEBHOOK_URL: "http://example.com/x" })).sent, false);
+  let got: { sig: string; body: string } | null = null;
+  const srv = http.createServer((req, res) => {
+    let b = "";
+    req.on("data", (c) => (b += c));
+    req.on("end", () => { got = { sig: String(req.headers["x-webhook-signature"]), body: b }; res.end("ok"); });
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+  const port = (srv.address() as any).port;
+  const res = await send({ hi: 1 }, { A2P_WEBHOOK_URL: `http://127.0.0.1:${port}/hook`, A2P_WEBHOOK_SECRET: "shh" });
+  srv.close();
+  assert.deepEqual(res, { sent: true, status: 200, ok: true });
+  const { sig, body } = got!;
+  const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sig)!;
+  assert.equal(body, '{"hi":1}');
+  assert.equal(v1, crypto.createHmac("sha256", "shh").update(`${t}.${body}`).digest("hex"));
 });

@@ -57,6 +57,14 @@ select.ek-input { appearance: none; padding-right: 32px; background-image: url("
 .lbl[data-bad] .ek-input { border-color: var(--ek-stop); box-shadow: 0 0 0 3px rgb(239 68 68 / .12); }
 .f-err { font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); color: var(--ek-stop-text); }
 .f-hint { font-size: var(--ek-fs-12); line-height: var(--ek-lh-12); color: var(--ek-text-3); }
+.drop { position: relative; display: flex; align-items: center; gap: 14px; padding: 16px; border: 1.5px dashed var(--ek-line-strong); border-radius: var(--ek-r-md); background: var(--ek-inset); cursor: pointer; transition: border-color var(--ek-t-fast), background-color var(--ek-t-fast); }
+.drop:hover, .drop[data-drag], .drop:focus-within { border-color: var(--ek-blue-500); background: var(--ek-blue-50); outline: none; }
+.drop[data-has] { border-style: solid; border-color: var(--ek-live-line); background: var(--ek-live-bg); }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.drop-ico { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--ek-surface); border: 1px solid var(--ek-line); color: var(--ek-blue-600); }
+.drop[data-has] .drop-ico { color: var(--ek-live-text); border-color: var(--ek-live-line); }
+.drop-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--ek-fs-14); line-height: var(--ek-lh-14); overflow-wrap: anywhere; }
+.lbl[data-bad] .drop { border-color: var(--ek-stop); }
 .send { display: flex; flex-direction: column; gap: 14px; }
 .confirm { display: flex; gap: 10px; align-items: flex-start; font-size: var(--ek-fs-14); line-height: var(--ek-lh-14); color: var(--ek-text); cursor: pointer; }
 .confirm input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--ek-blue-600); }
@@ -112,6 +120,10 @@ tr.pick[data-on] td { background: var(--ek-blue-50); }
 .copy[data-done] .copy-ico { color: var(--ek-live-text); }
 .who .copy, .copy-btn { display: inline-flex; width: auto; padding: 2px 6px; margin-left: -6px; border-radius: 6px; font-size: inherit; color: inherit; }
 .copy-btn { margin: 0; height: 26px; padding: 0 10px; border: 1px solid var(--ek-line); font-size: var(--ek-fs-12); font-weight: var(--ek-fw-medium); color: var(--ek-text); }
+.letter-row { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--ek-line); border-radius: var(--ek-r-md); }
+.letter-row .who { flex: 1; }
+.letter-ico { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--ek-blue-50); color: var(--ek-blue-600); }
+.d-sec .err { margin-top: 0; }
 textarea.ek-input.note { height: auto; padding: 8px 12px; resize: vertical; line-height: var(--ek-lh-14); }
 .moves { display: flex; flex-wrap: wrap; gap: 8px; }
 .moves .ek-btn:not(.ek-btn-primary):not(.ek-btn-danger) { border-color: var(--ek-line-strong); background: var(--ek-surface); }

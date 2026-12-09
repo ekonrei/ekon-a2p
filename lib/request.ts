@@ -32,8 +32,16 @@ export const LABELS: Record<Field, string> = {
   zip: "ZIP code",
 };
 
+/** The client's IRS EIN letter (CP 575 or 147C), kept in private file storage. */
+export type Letter = { path: string; name: string; type: string; size: number };
+export const cleanLetter = (v: any): Letter | null =>
+  v && typeof v.path === "string" && v.path ? { path: v.path, name: String(v.name ?? "").slice(0, 80), type: String(v.type ?? ""), size: Number(v.size) || 0 } : null;
+
 export type A2PRequest = Answers & {
   location_id: string;
+  /** A new id each time the client sends the form (first time and after a fix). */
+  submission_id: string;
+  letter: Letter | null;
   crm_name: string;
   status: Status;
   note: string;
