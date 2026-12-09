@@ -60,7 +60,16 @@ export async function send(data: unknown, env: Record<string, string | undefined
     const res = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(5000), redirect: "manual" });
     return { sent: true, status: res.status, ok: res.ok };
   } catch (e) {
-    return { sent: false, reason: (e as Error)?.name === "TimeoutError" ? "The webhook didn't answer within 5 seconds." : "Couldn't reach the webhook address." };
+    if ((e as Error)?.name === "TimeoutError") return { sent: false, reason: "The webhook didn't answer within 5 seconds." };
+    // Name the network error (address not found, refused, certificate problem) so it can be fixed without guessing.
+    const c = (e as any)?.cause;
+    const code = String(c?.code || c?.message || (e as Error)?.message || "").slice(0, 120);
+    const host = (() => { try { return new URL(url).host; } catch { return "the webhook address"; } })();
+    const why = /ENOTFOUND|EAI_AGAIN/.test(code) ? `${host} doesn't exist on the internet (check the address for typos)`
+      : /ECONNREFUSED/.test(code) ? `${host} refused the connection (is the receiver running and public?)`
+      : /CERT|SSL|TLS/i.test(code) ? `${host} has an HTTPS certificate problem`
+      : `${host} couldn't be reached`;
+    return { sent: false, reason: `Couldn't reach the webhook: ${why}.${code ? ` (${code})` : ""}` };
   }
 }
 
