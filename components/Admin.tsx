@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { daysSince, FIELDS, LABELS, STATUS_TEXT, type A2PRequest, type Status } from "@/lib/request";
+import { countryOf, daysSince, FIELDS, labelFor, STATUS_TEXT, type A2PRequest, type Status } from "@/lib/request";
 import { admin, adminBlob, ApiError } from "./api";
 import { Icon } from "./icons";
 
@@ -222,7 +222,8 @@ function Detail({ r, demo, onClose, onMove, onDelete }: {
   const [sure, setSure] = useState(false);
   const s = STATUS_TEXT[r.status];
   const needsNote = (to: Status) => (to === "needs_info" || to === "rejected") && !note.trim();
-  const all = FIELDS.map((f) => `${LABELS[f]}: ${r[f]}`).join("\n");
+  const c = countryOf(r.state);
+  const all = [`Country: ${c === "CA" ? "Canada" : "United States"}`, ...FIELDS.map((f) => `${labelFor(f, c)}: ${r[f]}`)].join("\n");
   const [letterErr, setLetterErr] = useState<string | null>(null);
   const openDoc = async (index: number) => {
     setLetterErr(null);
@@ -254,8 +255,9 @@ function Detail({ r, demo, onClose, onMove, onDelete }: {
       <div className="d-sec">
         <div className="d-sec-head"><span className="ek-label">Copy into HighLevel</span><Copy text={all} label="Copy all" /></div>
         <dl className="copy-list">
+          <div><dt>Country</dt><dd><Copy text={c === "CA" ? "Canada" : "United States"} /></dd></div>
           {FIELDS.map((f) => (
-            <div key={f}><dt>{LABELS[f]}</dt><dd><Copy text={r[f]} mono={f === "ein" || f === "zip" || f === "phone"} /></dd></div>
+            <div key={f}><dt>{labelFor(f, c)}</dt><dd><Copy text={r[f]} mono={f === "ein" || f === "zip" || f === "phone"} /></dd></div>
           ))}
         </dl>
         {r.docs.map((d, i) => (

@@ -144,7 +144,7 @@ test("webhook payload has the asked-for shape, with nulls for what the form does
   assert.deepEqual(p, {
     event: "a2p_request.submitted", submissionId: "sub-1", submittedAt: NOW,
     client: { fullName: "Jordan Price", email: "jordan@example.com", stripeEmail: null, phone: "(317) 555-0142" },
-    business: { legalName: "Ridgeline Home Buyers LLC", dbaName: null, ein: "12-3456789", entityType: "LLC", website: null,
+    business: { legalName: "Ridgeline Home Buyers LLC", dbaName: null, ein: "12-3456789", taxIdType: "EIN", entityType: "LLC", website: null,
       address: { street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204", country: "US" } },
     a2p: { subAccountName: "Ridgeline", notes: null },
   });
@@ -174,4 +174,29 @@ test("send skips with no URL, refuses plain http, and delivers a signed body", a
   const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sig)!;
   assert.equal(body, '{"hi":1}');
   assert.equal(v1, crypto.createHmac("sha256", "shh").update(`${t}.${body}`).digest("hex"));
+});
+
+test("Canada: Business Number, province and postal code (EKON, 2026-12-10)", () => {
+  const ca = { ...good, country: "CA", llcName: "Maple Home Buyers Inc.", ein: "123456789 RT0001", city: "Toronto", state: "on", zip: "m5v3l9" };
+  const a = tidy(ca);
+  assert.equal(a.ein, "123456789");
+  assert.equal(a.zip, "M5V 3L9");
+  assert.equal(a.state, "ON");
+  assert.deepEqual(problems(a, "CA"), {});
+  // A US state or ZIP isn't accepted once Canada is picked, and the words say BN / province / postal code.
+  const p = problems(tidy({ ...ca, state: "IN", zip: "46204", ein: "12345" }), "CA");
+  assert.match(p.ein!, /Business Number/);
+  assert.equal(p.state, "Pick the province.");
+  assert.match(p.zip!, /postal code/);
+  // precheck uses the picked country.
+  assert.equal(precheck(null, ca, 0, true, true), null);
+  assert.ok(precheck(null, { ...ca, country: "US" }, 0, true, true));
+  const r = submit(null, "locCA1234", ca, "Maple", true, NOW, [], "sub-ca");
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const pl = payload(r.request);
+  assert.equal(pl.business.taxIdType, "BN");
+  assert.equal(pl.business.ein, "123456789");
+  assert.equal(pl.business.entityType, "Corporation");
+  assert.deepEqual(pl.business.address, { street: "450 Market St", city: "Toronto", state: "ON", zip: "M5V 3L9", country: "CA" });
 });
