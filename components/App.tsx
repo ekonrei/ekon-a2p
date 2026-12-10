@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { blankAnswers, LABELS, STATUS_TEXT, US_STATES, type Answers, type Field, type Status } from "@/lib/request";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { blankAnswers, VOLUMES, volumeText, type Volume, CA_PROVINCES, countryOf, labelFor, problems, STATUS_TEXT, taxIdName, tidy, US_STATES, type Answers, type Country, type Field, type Status } from "@/lib/request";
+
+const PROVINCE_NAMES: Record<string, string> = { AB: "Alberta", BC: "British Columbia", MB: "Manitoba", NB: "New Brunswick", NL: "Newfoundland and Labrador", NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut", ON: "Ontario", PE: "Prince Edward Island", QC: "Quebec", SK: "Saskatchewan", YT: "Yukon" };
 import { ApiError, call, callForm, signIn } from "./api";
 import { Icon } from "./icons";
 
@@ -12,7 +14,7 @@ type Phase = "boot" | "outside" | "ready" | "fail";
 /** Made-up answers for the previews (?demo=form|blank|received|submitted|needs_info|approved|rejected). */
 const DEMO_ANSWERS: Answers = {
   llcName: "Ridgeline Home Buyers LLC", ein: "12-3456789", firstName: "Jordan", lastName: "Price", phone: "(317) 555-0142",
-  email: "jordan@ridgelinehomebuyers.com", street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204",
+  email: "jordan@ridgelinehomebuyers.com", street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204", volume: "low",
 };
 const DEMO_NOTES: Partial<Record<Status, string>> = {
   needs_info: "The LLC name has to match your EIN letter exactly. Yours says \"Ridgeline Home Buyers, LLC\" with a comma. Please fix it and send again.",
@@ -27,6 +29,7 @@ export default function App() {
   const [editing, setEditing] = useState(false);
   const [crmName, setCrmName] = useState("");
   const [blank, setBlank] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
 
   useEffect(() => {
     const url = new URLSearchParams(window.location.search);
@@ -88,8 +91,8 @@ export default function App() {
           {showForm
             ? <Form start={mine?.answers ?? (demo && !blank ? DEMO_ANSWERS : blankAnswers())} fix={mine} demo={demo} crmName={crmName}
                 onCancel={mine ? () => setEditing(false) : undefined}
-                onDone={(m) => { setMine(m); setEditing(false); window.scrollTo({ top: 0 }); }} />
-            : <Tracker mine={mine!} onFix={() => { setEditing(true); window.scrollTo({ top: 0 }); }} />}
+                onDone={(m) => { setMine(m); setEditing(false); setCelebrate(true); window.scrollTo({ top: 0 }); }} />
+            : <Tracker mine={mine!} celebrate={celebrate} onFix={() => { setEditing(true); setCelebrate(false); window.scrollTo({ top: 0 }); }} />}
           <p className="foot">Questions? Message EKON support.</p>
         </div>
       </main>
@@ -105,18 +108,41 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
   start: Answers; fix: Mine | null; demo: boolean; crmName: string; onCancel?: () => void; onDone: (m: Mine) => void;
 }) {
   const [a, setA] = useState<Answers>(start);
+  const [country, setCountry] = useState<Country>(countryOf(start.state));
+  const ca = country === "CA";
+  const pickCountry = (c: Country) => {
+    if (c === country) return;
+    setCountry(c);
+    setA((x) => ({ ...x, state: "", zip: "" }));
+    setErrs((x) => ({ ...x, ein: undefined, state: undefined, zip: undefined, llcName: undefined }));
+  };
   const [errs, setErrs] = useState<Problems>({});
   const [files, setFiles] = useState<File[]>([]);
   const [drag, setDrag] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [aged, setAged] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [flying, setFlying] = useState<{ w: number; h: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const set = (f: Field) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setA((x) => ({ ...x, [f]: e.target.value }));
     if (errs[f]) setErrs((x) => ({ ...x, [f]: undefined }));
   };
+
+  /** The send button folds into a paper plane that arcs off with a trail, then the status screen celebrates (about 2 s in all). Skipped for reduced motion. */
+  const flyThen = (m: Mine) => {
+    const b = btnRef.current;
+    if (!b || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onDone(m);
+    setFlying({ w: b.offsetWidth, h: b.offsetHeight });
+    setTimeout(() => onDone(m), 980);
+  };
+  // The plane's flight: from the folded button's centre, a loop out to the right, then a sweep up and away to the top left.
+  const flight = flying ? (() => {
+    const x = flying.w - flying.h / 2, y = flying.h / 2;
+    return `M${x} ${y} C ${x + 60} ${y - 6}, ${x + 70} ${y - 90}, ${x - 30} ${y - 150} S ${x - 250} ${y - 300}, ${x - 330} ${y - 560}`;
+  })() : "";
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -125,15 +151,15 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
     try {
       if (demo) {
         const now = new Date().toISOString();
-        onDone({ status: "received", note: "", submittedAt: now, updatedAt: now, history: [...(fix?.history ?? []), { status: "received", at: now }], answers: a, docs: [...(fix?.docs ?? []), ...files.map((f) => ({ name: f.name }))] });
+        flyThen({ status: "received", note: "", submittedAt: now, updatedAt: now, history: [...(fix?.history ?? []), { status: "received", at: now }], answers: tidy({ ...a, country }), docs: [...(fix?.docs ?? []), ...files.map((f) => ({ name: f.name }))] });
         return;
       }
       const form = new FormData();
       form.set("action", "submit");
-      form.set("data", JSON.stringify({ answers: a, aged, confirmed, name: crmName }));
+      form.set("data", JSON.stringify({ answers: { ...a, country }, aged, confirmed, name: crmName }));
       files.forEach((f) => form.append("docs", f));
       const d = await callForm<{ request: Mine }>(form);
-      onDone(d.request);
+      flyThen(d.request);
     } catch (e) {
       const x = e as ApiError & { problems?: Problems };
       if (x.problems) setErrs(x.problems);
@@ -155,7 +181,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
   const unpick = (i: number) => setFiles((fs) => fs.filter((_, j) => j !== i));
 
   const check = (e: React.FormEvent) => {
-    const p: Problems = localProblems(a);
+    const p: Problems = problems(tidy({ ...a, country }), country);
     const big = files.find((f) => f.size > 10 * 1024 * 1024);
     if (big) p.docs = `${big.name} is over 10 MB. Try a smaller photo or a PDF.`;
     setErrs(p);
@@ -168,7 +194,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
     }
     if (!aged) {
       e.preventDefault();
-      setErr("Tick the box to confirm your LLC and your EIN are both at least 2 weeks old. Carriers won't approve newer ones.");
+      setErr(ca ? "Tick the box to confirm your business and its Business Number are both at least 2 weeks old. Carriers won't approve newer ones." : "Tick the box to confirm your LLC and your EIN are both at least 2 weeks old. Carriers won't approve newer ones.");
       return;
     }
     if (!confirmed) {
@@ -181,7 +207,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
 
   const field = (f: Field, extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {}, hint?: ReactNode) => (
     <label className="lbl" data-bad={errs[f] ? "" : undefined}>
-      <span className="ek-field-label">{LABELS[f]}</span>
+      <span className="ek-field-label">{labelFor(f, country)}</span>
       <input id={`f-${f}`} className="ek-input" value={a[f]} onChange={set(f)} aria-invalid={!!errs[f]} {...extra} />
       {errs[f] ? <span className="f-err">{errs[f]}</span> : hint ? <span className="f-hint">{hint}</span> : null}
     </label>
@@ -194,11 +220,11 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
           <div className="intro-ico">{Icon.shield(22)}</div>
           <div className="intro-main">
             <h1 className="ek-title">Get your texting approved</h1>
-            <p>Carriers only deliver business texts from registered numbers. That registration is called A2P. Send EKON your LLC details below and EKON submits it for you.</p>
+            <p>Carriers only deliver business texts from registered numbers. That registration is called A2P. Send EKON your business details below and EKON submits it for you.</p>
             <div className="ek-chips">
               <span className="ek-chip">{Icon.tick(14)}Free</span>
               <span className="ek-chip">{Icon.clock(14)}Approval in 2 to 5 days</span>
-              <span className="ek-chip">{Icon.key(14)}You need your own LLC and its EIN</span>
+              <span className="ek-chip">{Icon.key(14)}You need your own LLC and EIN (or in Canada, your Business Number)</span>
             </div>
           </div>
         </section>
@@ -209,10 +235,24 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
 
       <form className="stack" onSubmit={check} noValidate>
         <section className="ek-card group rise" style={{ ["--i" as any]: 1 }}>
-          <div className="g-head"><span className="g-num">1</span><div><h2 className="ek-h">Your LLC</h2><p className="ek-caption">Type both exactly as they appear on the EIN letter the IRS sent you. Adding the letter helps EKON get the name exactly right.</p></div></div>
+          <div className="g-head"><span className="g-num">1</span><div><h2 className="ek-h">{ca ? "Your business" : "Your LLC"}</h2><p className="ek-caption">{ca
+            ? "Type both exactly as they appear on your Business Number letter from the CRA. Adding the letter helps EKON get the name exactly right."
+            : "Type both exactly as they appear on the EIN letter the IRS sent you. Adding the letter helps EKON get the name exactly right."}</p></div></div>
+          <div className="country" role="radiogroup" aria-label="Where is your business registered?">
+            <span className="ek-field-label">Where is your business registered?</span>
+            <div className="cseg">
+              {(["US", "CA"] as Country[]).map((c) => (
+                <button key={c} type="button" role="radio" aria-checked={country === c} data-on={country === c || undefined} onClick={() => pickCountry(c)}>
+                  {c === "US" ? "United States" : "Canada"}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="grid2">
-            {field("llcName", { placeholder: "Ridgeline Home Buyers LLC", autoComplete: "organization" })}
-            {field("ein", { placeholder: "12-3456789", inputMode: "numeric", autoComplete: "off" }, "9 digits. It's on your IRS EIN letter (CP 575 or 147C).")}
+            {field("llcName", { placeholder: ca ? "Ridgeline Home Buyers Inc." : "Ridgeline Home Buyers LLC", autoComplete: "organization" })}
+            {ca
+              ? field("ein", { placeholder: "123456789", inputMode: "numeric", autoComplete: "off" }, "The 9-digit number from the CRA. It's on your Business Number confirmation letter.")
+              : field("ein", { placeholder: "12-3456789", inputMode: "numeric", autoComplete: "off" }, "9 digits. It's on your IRS EIN letter (CP 575 or 147C).")}
           </div>
           <div className="lbl" data-bad={errs.docs ? "" : undefined}>
             <span className="ek-field-label">Business documents <span className="opt">(optional)</span></span>
@@ -222,8 +262,10 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
               <input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,image/webp,.pdf,.jpg,.jpeg,.png,.heic" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
               <span className="drop-ico">{Icon.upload(20)}</span>
               <span className="drop-text">
-                <b>{fix?.docs.length ? "Add more documents (only if EKON asked)" : "Upload your EIN letter (CP 575) and/or Articles of Organization, if you have them"}</b>
-                <span className="ek-caption">Drag files here or click. You can add several. PDF, JPG, PNG or HEIC, up to 10 MB each. The IRS 147C letter works too.</span>
+                <b>{fix?.docs.length ? "Add more documents (only if EKON asked)" : ca
+                  ? "Upload your CRA Business Number letter and/or Articles or Certificate of Incorporation, if you have them"
+                  : "Upload your EIN letter (CP 575) and/or Articles of Organization, if you have them"}</b>
+                <span className="ek-caption">Drag files here or click. You can add several. PDF, JPG, PNG or HEIC, up to 10 MB each.{ca ? "" : " The IRS 147C letter works too."}</span>
               </span>
             </label>
             {(files.length > 0 || !!fix?.docs.length) && (
@@ -250,26 +292,43 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
         </section>
 
         <section className="ek-card group rise" style={{ ["--i" as any]: 3 }}>
-          <div className="g-head"><span className="g-num">3</span><div><h2 className="ek-h">Business address</h2><p className="ek-caption">The LLC's address on file with your state. No PO boxes.</p></div></div>
+          <div className="g-head"><span className="g-num">3</span><div><h2 className="ek-h">Business address</h2><p className="ek-caption">{ca ? "The business's registered address. No PO boxes." : "The LLC's address on file with your state. No PO boxes."}</p></div></div>
           <div className="addr">
             <div className="span-all">{field("street", { placeholder: "450 Market St Suite 200", autoComplete: "street-address" })}</div>
             {field("city", { autoComplete: "address-level2" })}
             <label className="lbl" data-bad={errs.state ? "" : undefined}>
-              <span className="ek-field-label">{LABELS.state}</span>
+              <span className="ek-field-label">{labelFor("state", country)}</span>
               <select id="f-state" className="ek-input" value={a.state} onChange={set("state")} aria-invalid={!!errs.state}>
                 <option value="">Pick one</option>
-                {US_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+                {ca ? CA_PROVINCES.map((s) => <option key={s} value={s}>{PROVINCE_NAMES[s]}</option>) : US_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
               {errs.state && <span className="f-err">{errs.state}</span>}
             </label>
-            {field("zip", { placeholder: "46204", inputMode: "numeric", autoComplete: "postal-code" })}
+            {ca ? field("zip", { placeholder: "K1A 0B1", autoComplete: "postal-code" }) : field("zip", { placeholder: "46204", inputMode: "numeric", autoComplete: "postal-code" })}
           </div>
         </section>
 
-        <section className="ek-card send rise" style={{ ["--i" as any]: 4 }}>
+        <section className="ek-card group rise" style={{ ["--i" as any]: 4 }}>
+          <div className="g-head"><span className="g-num">4</span><div><h2 className="ek-h">Messaging volume</h2><p className="ek-caption">How many texts a day you may send. Pick one.</p></div></div>
+          <div id="f-volume" className="vol" role="radiogroup" aria-label="Messaging volume" aria-invalid={!!errs.volume} tabIndex={-1} data-bad={errs.volume ? "" : undefined}>
+            {(Object.keys(VOLUMES) as Volume[]).map((v) => (
+              <label key={v} className="vol-opt" data-on={a.volume === v || undefined}>
+                <input type="radio" name="volume" value={v} checked={a.volume === v} onChange={set("volume")} />
+                <span className="vol-dot" aria-hidden="true" />
+                <span className="vol-main"><b>{VOLUMES[v].label}</b><span className="ek-caption">{VOLUMES[v].line}</span></span>
+                <span className="vol-fee">{VOLUMES[v].fee}</span>
+              </label>
+            ))}
+          </div>
+          {errs.volume && <span className="f-err">{errs.volume}</span>}
+        </section>
+
+        <section className="ek-card send rise" style={{ ["--i" as any]: 5 }}>
           <label className="confirm">
             <input type="checkbox" checked={aged} onChange={(e) => setAged(e.target.checked)} />
-            <span>My LLC and my EIN are <b>both at least 2 weeks old</b>. Carriers won't approve A2P for a newer LLC or EIN.</span>
+            {ca
+              ? <span>My business and its Business Number are <b>both at least 2 weeks old</b>. Carriers won't approve A2P for a newer business or BN.</span>
+              : <span>My LLC and my EIN are <b>both at least 2 weeks old</b>. Carriers won't approve A2P for a newer LLC or EIN.</span>}
           </label>
           <label className="confirm">
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
@@ -278,7 +337,20 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
           {err && <div className="err">{err}</div>}
           <div className="send-row">
             {onCancel && <button type="button" className="ek-btn ek-btn-quiet ek-btn-lg" onClick={onCancel}>Cancel</button>}
-            <button className="ek-btn ek-btn-primary ek-btn-lg" disabled={busy}>{busy && <span className="spinner light" />}{fix ? "Send it again" : "Send to EKON"}</button>
+            <span className="send-wrap" data-fly={flying ? "" : undefined}
+              style={flying ? { ["--w" as any]: `${flying.w}px`, ["--h" as any]: `${flying.h}px`, width: flying.w } : undefined}>
+              <button ref={btnRef} className="ek-btn ek-btn-primary ek-btn-lg send-btn" disabled={busy || !!flying}>
+                <span className="send-label">{busy && !flying && <span className="spinner light" />}{fix ? "Send it again" : "Send to EKON"}</span>
+              </button>
+              {flying && <>
+                <svg className="trail" aria-hidden="true" width="1" height="1"><defs><linearGradient id="trail-g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#2E6BFF" stopOpacity="0" /><stop offset=".55" stopColor="#5E8DFF" stopOpacity=".7" /><stop offset="1" stopColor="#2E6BFF" stopOpacity="1" /></linearGradient></defs>
+                  <path d={flight} pathLength={1} /></svg>
+                <span className="launch-ring" aria-hidden="true" />
+                <span className="plane" aria-hidden="true" style={{ offsetPath: `path("${flight}")` } as any}>
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M21.5 2.5 10.5 13.5" /><path d="M21.5 2.5 15 21l-4.5-7.5L3 9l18.5-6.5Z" /></svg>
+                </span>
+              </>}
+            </span>
           </div>
         </section>
       </form>
@@ -286,28 +358,20 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
   );
 }
 
-/** The same checks the server runs, so the client sees them right away. The server's word is final. */
-function localProblems(a: Answers): Partial<Record<Field, string>> {
-  const d = (v: string) => v.replace(/\D/g, "");
-  const p: Partial<Record<Field, string>> = {};
-  if (a.llcName.trim().length < 2) p.llcName = "Type your LLC's legal name, exactly as on your IRS EIN letter.";
-  if (d(a.ein).length !== 9) p.ein = "An EIN is 9 digits, like 12-3456789.";
-  if (!a.firstName.trim()) p.firstName = "Type your first name.";
-  if (!a.lastName.trim()) p.lastName = "Type your last name.";
-  const ph = d(a.phone);
-  if (!(ph.length === 10 || (ph.length === 11 && ph.startsWith("1")))) p.phone = "Type a 10-digit US phone number.";
-  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(a.email.trim())) p.email = "Type an email address you check.";
-  if (a.street.trim().length < 4) p.street = "Type the street address of the business.";
-  else if (/\b(p\.?\s*o\.?\s*box|post\s+office\s+box)\b/i.test(a.street)) p.street = "Carriers don't accept PO boxes. Use a street address.";
-  if (!a.city.trim()) p.city = "Type the city.";
-  if (!a.state) p.state = "Pick the state.";
-  if (!/^\d{5}(-?\d{4})?$/.test(a.zip.trim())) p.zip = "Type a 5-digit ZIP code.";
-  return p;
-}
-
 // -------------------------------------------------------------------------------------------
 // After sending: where it stands
 // -------------------------------------------------------------------------------------------
+
+/** Fixed confetti pieces (same every time): where each lands, how far it spins, when it starts, its colour and shape. */
+const CONFETTI = Array.from({ length: 22 }, (_, i) => {
+  const a = (i / 22) * Math.PI * 2 + (i % 2 ? 0.18 : -0.12);
+  const dist = 58 + ((i * 37) % 46);
+  const colors = ["#1554F0", "#2E6BFF", "#5E8DFF", "#94B5FF", "#10B981", "#0E43CE"];
+  return {
+    x: Math.round(Math.cos(a) * dist * 1.35), y: Math.round(Math.sin(a) * dist * 0.9 - 14), r: ((i * 97) % 540) - 270,
+    d: (i % 4) * 18, c: colors[i % colors.length], k: i % 3 === 0 ? "bar" : i % 3 === 1 ? "dot" : "sq",
+  };
+});
 
 const TRACK: { id: string; label: string }[] = [
   { id: "received", label: "Sent to EKON" },
@@ -317,40 +381,60 @@ const TRACK: { id: string; label: string }[] = [
 
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-function Tracker({ mine, onFix }: { mine: Mine; onFix: () => void }) {
+function Tracker({ mine, celebrate, onFix }: { mine: Mine; celebrate?: boolean; onFix: () => void }) {
   const s = STATUS_TEXT[mine.status];
-  const reached = mine.status === "received" ? 0 : mine.status === "approved" ? 2 : 1;
+  // How many steps are finished: sending to EKON is done the moment the client sends.
+  const finished = mine.status === "received" ? 1 : mine.status === "submitted" ? 2 : mine.status === "approved" ? 3 : 1;
   const stopped = mine.status === "needs_info" || mine.status === "rejected";
   const lastAt = (id: string) => [...mine.history].reverse().find((h) => h.status === id)?.at;
   const a = mine.answers;
   const rows: [string, string][] = [
-    ["LLC name", a.llcName],
-    ["EIN", a.ein.replace(/^\d{2}-\d{3}/, "••-•••")],
+    [countryOf(a.state) === "CA" ? "Business name" : "LLC name", a.llcName],
+    [taxIdName(countryOf(a.state)), a.ein.replace(/^\d{2}-\d{3}/, "••-•••").replace(/^\d{5}(\d{4})$/, "•••••$1")],
     ["Name", `${a.firstName} ${a.lastName}`],
     ["Phone", a.phone],
     ["Email", a.email],
-    ["Address", `${a.street}, ${a.city}, ${a.state} ${a.zip}`],
+    ["Messaging volume", volumeText(a.volume)],
+    ["Address", `${a.street}, ${a.city}, ${a.state} ${a.zip}${countryOf(a.state) === "CA" ? ", Canada" : ""}`],
     ["Documents", mine.docs.length ? mine.docs.map((d) => d.name).join(", ") : "None on file"],
   ];
 
   return (
     <>
-      <section className="ek-card status rise" data-tone={s.tone}>
+      <section className="ek-card status rise" data-tone={s.tone} data-celebrate={celebrate && mine.status === "received" ? "" : undefined}>
+        {celebrate && mine.status === "received" && <span className="shine" aria-hidden="true" />}
         <div className="status-top">
           <span className="ek-label">Your A2P request</span>
           <span className="ek-pill" data-tone={s.tone}>{s.label}</span>
         </div>
-        <h1 className="ek-title">{mine.status === "approved" ? "You're approved" : stopped ? s.label : "EKON is on it"}</h1>
+        <div className="status-head">
+          {(mine.status === "received" || mine.status === "approved") && (
+            <span className="badge" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path className="b-check" pathLength={1} d="m5 12.5 4.6 4.6L19 7.5" /></svg>
+              {celebrate && <>
+                <i className="ring r1" /><i className="ring r2" />
+                <span className="confetti">{CONFETTI.map((c, k) => <i key={k} data-k={c.k} style={{ ["--x" as any]: `${c.x}px`, ["--y" as any]: `${c.y}px`, ["--r" as any]: `${c.r}deg`, ["--d" as any]: `${c.d}ms`, ["--c" as any]: c.c }} />)}</span>
+              </>}
+            </span>
+          )}
+          <h1 className="ek-title">{mine.status === "approved" ? "You're approved" : stopped ? s.label : mine.status === "received" ? "Sent! EKON is on it" : "EKON is on it"}</h1>
+        </div>
         <p className="status-line">{s.line}</p>
 
         <ol className="track" aria-label="Progress">
           {TRACK.map((t, i) => {
-            const state = i < reached || (i === reached && mine.status === "approved") ? "done" : i === reached ? (stopped ? "stop" : "current") : "todo";
+            const state = i < finished ? "done" : i === finished ? (stopped ? "stop" : "current") : "todo";
+            const pop = celebrate && i === 0 && mine.status === "received";
             const at = i === 0 ? mine.submittedAt : lastAt(t.id);
             return (
-              <li key={t.id} data-state={state}>
-                <span className="t-mark">{state === "done" ? Icon.tick(14) : state === "stop" ? Icon.alert(13) : i + 1}</span>
-                <span className="t-text"><b>{state === "stop" ? s.label : t.label}</b><span className="ek-caption">{state === "done" && at ? when(at) : state === "current" ? "Now" : state === "stop" ? "Your turn" : ""}</span></span>
+              <li key={t.id} data-state={state} data-pop={pop || undefined}>
+                <span className="t-mark">
+                  {state === "done"
+                    ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="t-check" pathLength={1} d="m5 12 5 5 9-10" /></svg>
+                    : state === "stop" ? Icon.alert(13) : i + 1}
+                  
+                </span>
+                <span className="t-text"><b>{state === "stop" ? s.label : t.label}</b><span className="ek-caption">{state === "done" && at ? when(at) : state === "current" ? (i === 1 ? "Up next" : "Waiting on carriers") : state === "stop" ? "Your turn" : ""}</span></span>
               </li>
             );
           })}

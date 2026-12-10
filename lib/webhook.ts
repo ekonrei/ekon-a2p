@@ -1,7 +1,7 @@
 // Tells EKON's other systems about each submission: a signed POST to A2P_WEBHOOK_URL (Stripe-style signature).
 // It never holds up or breaks the client's form: no URL means nothing is sent, and errors are only logged.
 import crypto from "node:crypto";
-import type { A2PRequest } from "./request.ts";
+import { countryOf, VOLUMES, type A2PRequest } from "./request.ts";
 
 export const EVENT = "a2p_request.submitted";
 
@@ -9,6 +9,7 @@ const orNull = (v: string | undefined | null) => (v && v.trim() ? v.trim() : nul
 
 /** The payload shape EKON asked for. Fields the form doesn't collect are null. */
 export function payload(r: A2PRequest) {
+  const country = countryOf(r.state);
   return {
     event: EVENT,
     submissionId: r.submission_id,
@@ -22,13 +23,18 @@ export function payload(r: A2PRequest) {
     business: {
       legalName: orNull(r.llcName),
       dbaName: null,
+      // For Canada this holds the 9-digit Business Number (BN); taxIdType says which.
       ein: orNull(r.ein),
-      entityType: "LLC",
+      taxIdType: country === "CA" ? "BN" : "EIN",
+      entityType: country === "CA" ? "Corporation" : "LLC",
       website: null,
-      address: { street: orNull(r.street), city: orNull(r.city), state: orNull(r.state), zip: orNull(r.zip), country: "US" },
+      address: { street: orNull(r.street), city: orNull(r.city), state: orNull(r.state), zip: orNull(r.zip), country },
     },
     a2p: {
       subAccountName: orNull(r.crm_name),
+      // "low" (6,000/day, $23.50) or "high" (600,000/day, $67.05); null for requests sent before the pick existed.
+      messagingVolume: r.volume === "low" || r.volume === "high" ? r.volume : null,
+      messagingVolumeLabel: r.volume === "low" || r.volume === "high" ? `${VOLUMES[r.volume].label} (${VOLUMES[r.volume].line}, ${VOLUMES[r.volume].fee})` : null,
       notes: null,
     },
   };
@@ -87,7 +93,7 @@ export function samplePayload(now = new Date().toISOString()) {
   return payload({
     location_id: "TestLocation0001", submission_id: `test-${crypto.randomUUID()}`, docs: [], crm_name: "EKON Test Sub-account",
     llcName: "Test Home Buyers LLC", ein: "12-3456789", firstName: "Test", lastName: "Client", phone: "(317) 555-0142", email: "test@example.com",
-    street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204",
+    street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204", volume: "low",
     status: "received", note: "", history: [], submitted_at: now, updated_at: now,
   });
 }

@@ -6,7 +6,7 @@ import { shape } from "../lib/store.ts";
 
 const good = {
   llcName: "  Ridgeline Home Buyers LLC ", ein: "123456789", firstName: "Jordan", lastName: "Price", phone: "+1 317 555 0142",
-  email: "Jordan@Example.com", street: "450 Market St", city: "Indianapolis", state: "in", zip: "46204",
+  email: "Jordan@Example.com", street: "450 Market St", city: "Indianapolis", state: "in", zip: "46204", volume: "low",
 };
 const NOW = "2026-12-09T22:00:00.000Z";
 const LET = { path: "loc12345/1.pdf", name: "CP575.pdf", type: "application/pdf", size: 1000 };
@@ -22,8 +22,8 @@ test("tidy puts EIN, phone, email and state in one format", () => {
 });
 
 test("problems catches each bad answer in plain words", () => {
-  const p = problems(tidy({ ...good, ein: "12-345", phone: "555", email: "nope", street: "PO Box 12", state: "ZZ", zip: "4620", llcName: "", firstName: "", lastName: "", city: "" }));
-  assert.deepEqual(Object.keys(p).sort(), ["city", "ein", "email", "firstName", "lastName", "llcName", "phone", "state", "street", "zip"]);
+  const p = problems(tidy({ ...good, ein: "12-345", phone: "555", email: "nope", street: "PO Box 12", state: "ZZ", volume: "huge", zip: "4620", llcName: "", firstName: "", lastName: "", city: "" }));
+  assert.deepEqual(Object.keys(p).sort(), ["city", "ein", "email", "firstName", "lastName", "llcName", "phone", "state", "street", "volume", "zip"]);
   assert.match(p.street!, /PO boxes/);
   assert.equal(problems(tidy({ ...good, street: "P.O. Box 9" })).street?.includes("PO boxes"), true);
   assert.equal(problems(tidy({ ...good, zip: "46204-1234" })).zip, undefined);
@@ -80,7 +80,7 @@ test("a stored row reads back the same, and a junk row is made safe", () => {
   assert.ok(r.ok);
   if (!r.ok) return;
   const row: Record<string, unknown> = { location_id: "loc12345", submission_id: "id-1", docs: [LET], crm_name: "Ridgeline", status: "received", note: "", history: r.request.history, submitted_at: NOW, updated_at: NOW,
-    llc_name: r.request.llcName, ein: r.request.ein, first_name: "Jordan", last_name: "Price", phone: r.request.phone, email: r.request.email, street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204" };
+    llc_name: r.request.llcName, ein: r.request.ein, first_name: "Jordan", last_name: "Price", phone: r.request.phone, email: r.request.email, street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204", volume: "low" };
   assert.deepEqual(shape(row), r.request);
   assert.deepEqual(shape({ ...row, docs: LET }).docs, [LET], "a single stored file still reads as a list");
   const junk = shape({ location_id: "x", status: "hacked", history: [{ status: "nope" }, null] });
@@ -144,9 +144,9 @@ test("webhook payload has the asked-for shape, with nulls for what the form does
   assert.deepEqual(p, {
     event: "a2p_request.submitted", submissionId: "sub-1", submittedAt: NOW,
     client: { fullName: "Jordan Price", email: "jordan@example.com", stripeEmail: null, phone: "(317) 555-0142" },
-    business: { legalName: "Ridgeline Home Buyers LLC", dbaName: null, ein: "12-3456789", entityType: "LLC", website: null,
+    business: { legalName: "Ridgeline Home Buyers LLC", dbaName: null, ein: "12-3456789", taxIdType: "EIN", entityType: "LLC", website: null,
       address: { street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204", country: "US" } },
-    a2p: { subAccountName: "Ridgeline", notes: null },
+    a2p: { subAccountName: "Ridgeline", messagingVolume: "low", messagingVolumeLabel: "Low volume (Up to 6,000 texts a day, $23.50 one-time)", notes: null },
   });
 });
 
@@ -174,6 +174,31 @@ test("send skips with no URL, refuses plain http, and delivers a signed body", a
   const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sig)!;
   assert.equal(body, '{"hi":1}');
   assert.equal(v1, crypto.createHmac("sha256", "shh").update(`${t}.${body}`).digest("hex"));
+});
+
+test("Canada: Business Number, province and postal code (EKON, 2026-12-10)", () => {
+  const ca = { ...good, country: "CA", llcName: "Maple Home Buyers Inc.", ein: "123456789 RT0001", city: "Toronto", state: "on", zip: "m5v3l9" };
+  const a = tidy(ca);
+  assert.equal(a.ein, "123456789");
+  assert.equal(a.zip, "M5V 3L9");
+  assert.equal(a.state, "ON");
+  assert.deepEqual(problems(a, "CA"), {});
+  // A US state or ZIP isn't accepted once Canada is picked, and the words say BN / province / postal code.
+  const p = problems(tidy({ ...ca, state: "IN", zip: "46204", ein: "12345" }), "CA");
+  assert.match(p.ein!, /Business Number/);
+  assert.equal(p.state, "Pick the province.");
+  assert.match(p.zip!, /postal code/);
+  // precheck uses the picked country.
+  assert.equal(precheck(null, ca, 0, true, true), null);
+  assert.ok(precheck(null, { ...ca, country: "US" }, 0, true, true));
+  const r = submit(null, "locCA1234", ca, "Maple", true, NOW, [], "sub-ca");
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const pl = payload(r.request);
+  assert.equal(pl.business.taxIdType, "BN");
+  assert.equal(pl.business.ein, "123456789");
+  assert.equal(pl.business.entityType, "Corporation");
+  assert.deepEqual(pl.business.address, { street: "450 Market St", city: "Toronto", state: "ON", zip: "M5V 3L9", country: "CA" });
 });
 
 test("agent key: Bearer header, falls back to the webhook secret, refuses short or wrong keys", async () => {

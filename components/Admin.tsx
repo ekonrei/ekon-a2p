@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { daysSince, FIELDS, LABELS, STATUS_TEXT, type A2PRequest, type Status } from "@/lib/request";
+import { countryOf, daysSince, FIELDS, labelFor, volumeText, STATUS_TEXT, type A2PRequest, type Status } from "@/lib/request";
 import { admin, adminBlob, ApiError } from "./api";
 import { Icon } from "./icons";
 
@@ -26,14 +26,14 @@ const MOVES: { to: Status; label: string; tone?: "primary" | "danger" }[] = [
 const day = (n: number) => new Date(Date.now() - n * 864e5).toISOString();
 const demoRow = (id: string, crm: string, llc: string, first: string, last: string, status: Status, sent: number, note = ""): A2PRequest => ({
   location_id: id, crm_name: crm, llcName: llc, ein: "12-3456789", firstName: first, lastName: last, phone: "(317) 555-0142",
-  email: `${first.toLowerCase()}@example.com`, street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204",
+  email: `${first.toLowerCase()}@example.com`, street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204", volume: "low",
   status, note, history: [{ status: "received", at: day(sent) }], submitted_at: day(sent), updated_at: day(0),
   submission_id: `demo-${id}`, docs: [{ path: `${id}/1-0.pdf`, name: "CP575.pdf", type: "application/pdf", size: 182000 }, { path: `${id}/1-1.pdf`, name: "Articles of Organization.pdf", type: "application/pdf", size: 412000 }],
 });
 /** Made-up requests for the preview (?demo). */
 const DEMO: A2PRequest[] = [
   demoRow("aB3dEf9GhJ2kLm4N", "Ridgeline Home Buyers", "Ridgeline Home Buyers LLC", "Jordan", "Price", "received", 2),
-  demoRow("Qw7eRt5YuI8oPa1S", "Hoosier Land Co", "Hoosier Land Company LLC", "Casey", "Morgan", "received", 0),
+  { ...demoRow("Qw7eRt5YuI8oPa1S", "Hoosier Land Co", "Hoosier Land Company LLC", "Casey", "Morgan", "received", 0), volume: "high" },
   demoRow("Zx2cVb6NmQ9wEr3T", "Cardinal Cash Offers", "Cardinal Cash Offers LLC", "Riley", "Brooks", "submitted", 4),
   demoRow("Lk8jHg4FdS1aPo6I", "Midwest Lot Buyers", "Midwest Lot Buyers LLC", "Avery", "Lane", "needs_info", 5, "The LLC name has to match your EIN letter exactly."),
   demoRow("Mn5bVc1XzA7sDf3G", "Crossroads Properties", "Crossroads Properties LLC", "Taylor", "Reed", "approved", 9),
@@ -194,7 +194,7 @@ export default function Admin() {
                     const wait = daysSince(r.status === "received" ? r.submitted_at : r.updated_at);
                     return (
                       <tr key={r.location_id} className="pick" data-on={open === r.location_id || undefined} onClick={() => setOpen(r.location_id)}>
-                        <td><div className="who"><b>{r.crm_name || r.llcName}</b><span className="ek-caption">{r.llcName}</span></div></td>
+                        <td><div className="who"><b>{r.crm_name || r.llcName}</b><span className="ek-caption">{[r.llcName, r.volume === "high" ? "High volume" : r.volume === "low" ? "Low volume" : "", countryOf(r.state) === "CA" ? "Canada" : ""].filter(Boolean).join(" · ")}</span></div></td>
                         <td><span className="ek-pill" data-tone={s.tone}>{s.label}</span></td>
                         <td>{new Date(r.submitted_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</td>
                         <td>{wait === 0 ? "Today" : <span data-late={r.status === "received" && wait >= 1 ? "" : undefined}>{wait} {wait === 1 ? "day" : "days"}</span>}</td>
@@ -222,7 +222,8 @@ function Detail({ r, demo, onClose, onMove, onDelete }: {
   const [sure, setSure] = useState(false);
   const s = STATUS_TEXT[r.status];
   const needsNote = (to: Status) => (to === "needs_info" || to === "rejected") && !note.trim();
-  const all = FIELDS.map((f) => `${LABELS[f]}: ${r[f]}`).join("\n");
+  const c = countryOf(r.state);
+  const all = [`Country: ${c === "CA" ? "Canada" : "United States"}`, ...FIELDS.map((f) => `${labelFor(f, c)}: ${f === "volume" ? volumeText(r.volume) : r[f]}`)].join("\n");
   const [letterErr, setLetterErr] = useState<string | null>(null);
   const openDoc = async (index: number) => {
     setLetterErr(null);
@@ -254,8 +255,9 @@ function Detail({ r, demo, onClose, onMove, onDelete }: {
       <div className="d-sec">
         <div className="d-sec-head"><span className="ek-label">Copy into HighLevel</span><Copy text={all} label="Copy all" /></div>
         <dl className="copy-list">
+          <div><dt>Country</dt><dd><Copy text={c === "CA" ? "Canada" : "United States"} /></dd></div>
           {FIELDS.map((f) => (
-            <div key={f}><dt>{LABELS[f]}</dt><dd><Copy text={r[f]} mono={f === "ein" || f === "zip" || f === "phone"} /></dd></div>
+            <div key={f}><dt>{labelFor(f, c)}</dt><dd><Copy text={f === "volume" ? volumeText(r.volume) : r[f]} mono={f === "ein" || f === "zip" || f === "phone"} /></dd></div>
           ))}
         </dl>
         {r.docs.map((d, i) => (
