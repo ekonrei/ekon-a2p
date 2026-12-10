@@ -34,6 +34,9 @@ grant all on public.a2p_requests to service_role;
 alter table public.a2p_requests add column if not exists submission_id text not null default '';
 alter table public.a2p_requests add column if not exists docs jsonb not null default '[]'::jsonb;
 
+-- Added 2026-12-10: the messaging volume the client picked ('low' = 6,000/day, 'high' = 600,000/day). Safe to run again.
+alter table public.a2p_requests add column if not exists volume text not null default '';
+
 -- A PRIVATE file folder for business documents (EIN letter / CP 575, Articles of Organization). Only the app's server key can read it; no public links.
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('a2p-letters', 'a2p-letters', false, 10485760)

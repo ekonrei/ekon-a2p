@@ -6,7 +6,7 @@ import { shape } from "../lib/store.ts";
 
 const good = {
   llcName: "  Ridgeline Home Buyers LLC ", ein: "123456789", firstName: "Jordan", lastName: "Price", phone: "+1 317 555 0142",
-  email: "Jordan@Example.com", street: "450 Market St", city: "Indianapolis", state: "in", zip: "46204",
+  email: "Jordan@Example.com", street: "450 Market St", city: "Indianapolis", state: "in", zip: "46204", volume: "low",
 };
 const NOW = "2026-12-09T22:00:00.000Z";
 const LET = { path: "loc12345/1.pdf", name: "CP575.pdf", type: "application/pdf", size: 1000 };
@@ -22,8 +22,8 @@ test("tidy puts EIN, phone, email and state in one format", () => {
 });
 
 test("problems catches each bad answer in plain words", () => {
-  const p = problems(tidy({ ...good, ein: "12-345", phone: "555", email: "nope", street: "PO Box 12", state: "ZZ", zip: "4620", llcName: "", firstName: "", lastName: "", city: "" }));
-  assert.deepEqual(Object.keys(p).sort(), ["city", "ein", "email", "firstName", "lastName", "llcName", "phone", "state", "street", "zip"]);
+  const p = problems(tidy({ ...good, ein: "12-345", phone: "555", email: "nope", street: "PO Box 12", state: "ZZ", volume: "huge", zip: "4620", llcName: "", firstName: "", lastName: "", city: "" }));
+  assert.deepEqual(Object.keys(p).sort(), ["city", "ein", "email", "firstName", "lastName", "llcName", "phone", "state", "street", "volume", "zip"]);
   assert.match(p.street!, /PO boxes/);
   assert.equal(problems(tidy({ ...good, street: "P.O. Box 9" })).street?.includes("PO boxes"), true);
   assert.equal(problems(tidy({ ...good, zip: "46204-1234" })).zip, undefined);
@@ -80,7 +80,7 @@ test("a stored row reads back the same, and a junk row is made safe", () => {
   assert.ok(r.ok);
   if (!r.ok) return;
   const row: Record<string, unknown> = { location_id: "loc12345", submission_id: "id-1", docs: [LET], crm_name: "Ridgeline", status: "received", note: "", history: r.request.history, submitted_at: NOW, updated_at: NOW,
-    llc_name: r.request.llcName, ein: r.request.ein, first_name: "Jordan", last_name: "Price", phone: r.request.phone, email: r.request.email, street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204" };
+    llc_name: r.request.llcName, ein: r.request.ein, first_name: "Jordan", last_name: "Price", phone: r.request.phone, email: r.request.email, street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204", volume: "low" };
   assert.deepEqual(shape(row), r.request);
   assert.deepEqual(shape({ ...row, docs: LET }).docs, [LET], "a single stored file still reads as a list");
   const junk = shape({ location_id: "x", status: "hacked", history: [{ status: "nope" }, null] });
@@ -146,7 +146,7 @@ test("webhook payload has the asked-for shape, with nulls for what the form does
     client: { fullName: "Jordan Price", email: "jordan@example.com", stripeEmail: null, phone: "(317) 555-0142" },
     business: { legalName: "Ridgeline Home Buyers LLC", dbaName: null, ein: "12-3456789", taxIdType: "EIN", entityType: "LLC", website: null,
       address: { street: "450 Market St", city: "Indianapolis", state: "IN", zip: "46204", country: "US" } },
-    a2p: { subAccountName: "Ridgeline", notes: null },
+    a2p: { subAccountName: "Ridgeline", messagingVolume: "low", messagingVolumeLabel: "Low volume (Up to 6,000 texts a day, $23.50 one-time)", notes: null },
   });
 });
 

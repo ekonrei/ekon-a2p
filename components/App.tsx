@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { blankAnswers, CA_PROVINCES, countryOf, labelFor, problems, STATUS_TEXT, taxIdName, tidy, US_STATES, type Answers, type Country, type Field, type Status } from "@/lib/request";
+import { blankAnswers, VOLUMES, volumeText, type Volume, CA_PROVINCES, countryOf, labelFor, problems, STATUS_TEXT, taxIdName, tidy, US_STATES, type Answers, type Country, type Field, type Status } from "@/lib/request";
 
 const PROVINCE_NAMES: Record<string, string> = { AB: "Alberta", BC: "British Columbia", MB: "Manitoba", NB: "New Brunswick", NL: "Newfoundland and Labrador", NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut", ON: "Ontario", PE: "Prince Edward Island", QC: "Quebec", SK: "Saskatchewan", YT: "Yukon" };
 import { ApiError, call, callForm, signIn } from "./api";
@@ -14,7 +14,7 @@ type Phase = "boot" | "outside" | "ready" | "fail";
 /** Made-up answers for the previews (?demo=form|blank|received|submitted|needs_info|approved|rejected). */
 const DEMO_ANSWERS: Answers = {
   llcName: "Ridgeline Home Buyers LLC", ein: "12-3456789", firstName: "Jordan", lastName: "Price", phone: "(317) 555-0142",
-  email: "jordan@ridgelinehomebuyers.com", street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204",
+  email: "jordan@ridgelinehomebuyers.com", street: "450 Market St Suite 200", city: "Indianapolis", state: "IN", zip: "46204", volume: "low",
 };
 const DEMO_NOTES: Partial<Record<Status, string>> = {
   needs_info: "The LLC name has to match your EIN letter exactly. Yours says \"Ridgeline Home Buyers, LLC\" with a comma. Please fix it and send again.",
@@ -240,7 +240,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
             : "Type both exactly as they appear on the EIN letter the IRS sent you. Adding the letter helps EKON get the name exactly right."}</p></div></div>
           <div className="country" role="radiogroup" aria-label="Where is your business registered?">
             <span className="ek-field-label">Where is your business registered?</span>
-            <div className="seg">
+            <div className="cseg">
               {(["US", "CA"] as Country[]).map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={country === c} data-on={country === c || undefined} onClick={() => pickCountry(c)}>
                   {c === "US" ? "United States" : "Canada"}
@@ -308,7 +308,22 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
           </div>
         </section>
 
-        <section className="ek-card send rise" style={{ ["--i" as any]: 4 }}>
+        <section className="ek-card group rise" style={{ ["--i" as any]: 4 }}>
+          <div className="g-head"><span className="g-num">4</span><div><h2 className="ek-h">Messaging volume</h2><p className="ek-caption">How many texts a day you may send. Pick one.</p></div></div>
+          <div id="f-volume" className="vol" role="radiogroup" aria-label="Messaging volume" aria-invalid={!!errs.volume} tabIndex={-1} data-bad={errs.volume ? "" : undefined}>
+            {(Object.keys(VOLUMES) as Volume[]).map((v) => (
+              <label key={v} className="vol-opt" data-on={a.volume === v || undefined}>
+                <input type="radio" name="volume" value={v} checked={a.volume === v} onChange={set("volume")} />
+                <span className="vol-dot" aria-hidden="true" />
+                <span className="vol-main"><b>{VOLUMES[v].label}</b><span className="ek-caption">{VOLUMES[v].line}</span></span>
+                <span className="vol-fee">{VOLUMES[v].fee}</span>
+              </label>
+            ))}
+          </div>
+          {errs.volume && <span className="f-err">{errs.volume}</span>}
+        </section>
+
+        <section className="ek-card send rise" style={{ ["--i" as any]: 5 }}>
           <label className="confirm">
             <input type="checkbox" checked={aged} onChange={(e) => setAged(e.target.checked)} />
             {ca
@@ -379,6 +394,7 @@ function Tracker({ mine, celebrate, onFix }: { mine: Mine; celebrate?: boolean; 
     ["Name", `${a.firstName} ${a.lastName}`],
     ["Phone", a.phone],
     ["Email", a.email],
+    ["Messaging volume", volumeText(a.volume)],
     ["Address", `${a.street}, ${a.city}, ${a.state} ${a.zip}${countryOf(a.state) === "CA" ? ", Canada" : ""}`],
     ["Documents", mine.docs.length ? mine.docs.map((d) => d.name).join(", ") : "None on file"],
   ];

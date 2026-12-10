@@ -13,11 +13,11 @@ export class StoreError extends Error {
 }
 
 const TABLE = "a2p_requests";
-const COLS = ["location_id", "submission_id", "docs", "crm_name", "status", "note", "history", "submitted_at", "updated_at", "llc_name", "ein", "first_name", "last_name", "phone", "email", "street", "city", "state", "zip"].join(",");
+const COLS = ["location_id", "submission_id", "docs", "crm_name", "status", "note", "history", "submitted_at", "updated_at", "llc_name", "ein", "first_name", "last_name", "phone", "email", "street", "city", "state", "zip", "volume"].join(",");
 
 // The table uses snake_case; the app uses the field names in request.ts.
 const DB: Record<(typeof FIELDS)[number], string> = {
-  llcName: "llc_name", ein: "ein", firstName: "first_name", lastName: "last_name", phone: "phone", email: "email", street: "street", city: "city", state: "state", zip: "zip",
+  llcName: "llc_name", ein: "ein", firstName: "first_name", lastName: "last_name", phone: "phone", email: "email", street: "street", city: "city", state: "state", zip: "zip", volume: "volume",
 };
 
 function useFile(): string | null {

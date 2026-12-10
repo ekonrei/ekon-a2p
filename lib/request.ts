@@ -15,7 +15,7 @@ export const STATUS_TEXT: Record<Status, { label: string; tone: "blue" | "warn" 
 /** Statuses where the client can change their answers and send again. */
 export const EDITABLE: readonly (Status | null)[] = [null, "needs_info", "rejected"];
 
-export const FIELDS = ["llcName", "ein", "firstName", "lastName", "phone", "email", "street", "city", "state", "zip"] as const;
+export const FIELDS = ["llcName", "ein", "firstName", "lastName", "phone", "email", "street", "city", "state", "zip", "volume"] as const;
 export type Field = (typeof FIELDS)[number];
 export type Answers = Record<Field, string>;
 
@@ -30,7 +30,16 @@ export const LABELS: Record<Field, string> = {
   city: "City",
   state: "State",
   zip: "ZIP code",
+  volume: "Messaging volume",
 };
+
+/** Messaging volume (EKON, 2026-12-10, required). The client picks one; it decides the carrier registration fee. */
+export const VOLUMES = {
+  low: { label: "Low volume", line: "Up to 6,000 texts a day", fee: "$23.50 one-time" },
+  high: { label: "High volume", line: "Up to 600,000 texts a day", fee: "$67.05 one-time" },
+} as const;
+export type Volume = keyof typeof VOLUMES;
+export const volumeText = (v: string) => (v === "low" || v === "high" ? `${VOLUMES[v].label} (${VOLUMES[v].line.replace("Up to ", "").replace(" texts a day", "/day")}, ${VOLUMES[v].fee})` : "Not picked");
 
 /** US or Canada (EKON, 2026-12-10). Not stored on its own: a Canadian province code means Canada (no province code is also a US state code). */
 export type Country = "US" | "CA";
@@ -93,6 +102,7 @@ export function tidy(raw: unknown): Answers {
   a.city = oneLine(r.city, 60);
   a.state = oneLine(r.state, 20).toUpperCase();
   a.zip = oneLine(r.zip, 10);
+  a.volume = r.volume === "low" || r.volume === "high" ? r.volume : "";
   if (c === "CA") {
     const pc = a.zip.toUpperCase().replace(/\s+/g, "");
     a.zip = /^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(pc) ? `${pc.slice(0, 3)} ${pc.slice(3)}` : a.zip.toUpperCase();
@@ -127,6 +137,7 @@ export function problems(a: Answers, c: Country = countryOf(a.state)): Partial<R
   if (a.street.length < 4) p.street = "Type the street address of the business.";
   else if (PO_BOX.test(a.street)) p.street = "Carriers don't accept PO boxes. Use a street address.";
   if (!a.city) p.city = "Type the city.";
+  if (!a.volume) p.volume = "Pick a messaging volume.";
   if (ca) {
     if (!(CA_PROVINCES as readonly string[]).includes(a.state)) p.state = "Pick the province.";
     if (!/^[A-Z]\d[A-Z] \d[A-Z]\d$/.test(a.zip)) p.zip = "Type the postal code, like K1A 0B1.";
