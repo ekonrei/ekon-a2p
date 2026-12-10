@@ -109,6 +109,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
   const [files, setFiles] = useState<File[]>([]);
   const [drag, setDrag] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [aged, setAged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -129,7 +130,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
       }
       const form = new FormData();
       form.set("action", "submit");
-      form.set("data", JSON.stringify({ answers: a, confirmed, name: crmName }));
+      form.set("data", JSON.stringify({ answers: a, aged, confirmed, name: crmName }));
       files.forEach((f) => form.append("docs", f));
       const d = await callForm<{ request: Mine }>(form);
       onDone(d.request);
@@ -163,6 +164,11 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
       setErr("A few answers need a look.");
       document.getElementById(`f-${Object.keys(p)[0]}`)?.focus();
       document.getElementById(`f-${Object.keys(p)[0]}`)?.scrollIntoView({ block: "center" });
+      return;
+    }
+    if (!aged) {
+      e.preventDefault();
+      setErr("Tick the box to confirm your LLC and your EIN are both at least 2 weeks old. Carriers won't approve newer ones.");
       return;
     }
     if (!confirmed) {
@@ -261,6 +267,10 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
         </section>
 
         <section className="ek-card send rise" style={{ ["--i" as any]: 4 }}>
+          <label className="confirm">
+            <input type="checkbox" checked={aged} onChange={(e) => setAged(e.target.checked)} />
+            <span>My LLC and my EIN are <b>both at least 2 weeks old</b>. Carriers won't approve A2P for a newer LLC or EIN.</span>
+          </label>
           <label className="confirm">
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
             <span>These details are true and belong to my business. EKON can use them to register my texting (A2P) for me.</span>

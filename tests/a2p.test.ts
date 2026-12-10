@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { problems, tidy } from "../lib/request.ts";
-import { clientView, setStatus, submit } from "../lib/flow.ts";
+import { clientView, precheck, setStatus, submit } from "../lib/flow.ts";
 import { shape } from "../lib/store.ts";
 
 const good = {
@@ -27,6 +27,12 @@ test("problems catches each bad answer in plain words", () => {
   assert.match(p.street!, /PO boxes/);
   assert.equal(problems(tidy({ ...good, street: "P.O. Box 9" })).street?.includes("PO boxes"), true);
   assert.equal(problems(tidy({ ...good, zip: "46204-1234" })).zip, undefined);
+});
+
+test("the 2-weeks-old tick is required", () => {
+  const r = precheck(null, good, 0, true, false);
+  assert.ok(r && !r.ok && /2 weeks old/.test(r.error));
+  assert.equal(precheck(null, good, 0, true, true), null);
 });
 
 test("submit needs the confirm tick and good answers", () => {

@@ -11,7 +11,7 @@ export const maxDuration = 60;
 
 const json = (data: unknown, status = 200, headers?: Record<string, string>) => NextResponse.json(data, { status, headers });
 
-/** load: JSON. submit: multipart form with "data" (JSON: answers, confirmed, name) and any number of "docs" files. */
+/** load: JSON. submit: multipart form with "data" (JSON: answers, aged, confirmed, name) and any number of "docs" files. */
 async function read(req: Request): Promise<{ action: string; body: any; files: File[] }> {
   if ((req.headers.get("content-type") || "").includes("multipart/form-data")) {
     const f = await req.formData().catch(() => null);
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
       const existing = await getRequest(locationId);
       const confirmed = body?.confirmed === true;
       // Check everything before the file is stored, so a bad answer never leaves a stray letter behind.
-      const stop = precheck(existing, body?.answers, files.length, confirmed);
+      const stop = precheck(existing, body?.answers, files.length, confirmed, body?.aged === true);
       if (stop && !stop.ok) return json({ error: stop.error, problems: stop.problems }, 400, fresh);
       const all: { bytes: Uint8Array; name: string }[] = [];
       for (const file of files) {

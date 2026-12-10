@@ -4,13 +4,17 @@ import { cleanCrmName, cleanNote, EDITABLE, FIELDS, MAX_DOCS, problems, tidy, ty
 export type SubmitResult = { ok: true; request: A2PRequest } | { ok: false; problems: Partial<Record<Field | "docs", string>>; error: string };
 
 /** Checks before anything is saved: can this client send, and are the answers good? Documents are optional (EKON, 2026-12-09). */
-export function precheck(existing: A2PRequest | null, raw: unknown, newDocs: number, confirmed: boolean): SubmitResult | null {
+export const AGED_TEXT = "Tick the box to confirm your LLC and your EIN are both at least 2 weeks old. Carriers won't approve newer ones.";
+
+/** aged: the client ticked "my LLC and EIN are both at least 2 weeks old" (EKON, 2026-12-10). */
+export function precheck(existing: A2PRequest | null, raw: unknown, newDocs: number, confirmed: boolean, aged = true): SubmitResult | null {
   if (existing && !EDITABLE.includes(existing.status)) {
     return { ok: false, problems: {}, error: "EKON is already working on your request, so it can't be changed right now." };
   }
   const p: Partial<Record<Field | "docs", string>> = problems(tidy(raw));
   if (newDocs > 5) p.docs = "Upload up to 5 files at a time.";
   if (Object.keys(p).length) return { ok: false, problems: p, error: "A few answers need a look." };
+  if (!aged) return { ok: false, problems: {}, error: AGED_TEXT };
   if (!confirmed) return { ok: false, problems: {}, error: "Tick the box to confirm these details are true and belong to your business." };
   return null;
 }
