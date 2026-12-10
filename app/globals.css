@@ -292,3 +292,23 @@ textarea.ek-input.note { height: auto; padding: 8px 12px; resize: vertical; line
 .vol-main b { color: var(--ek-ink); font-weight: 600; }
 .vol-fee { font-weight: 600; color: var(--ek-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vol[data-bad] .vol-opt { border-color: var(--ek-danger, #DC2626); }
+
+/* ---------- "match your paperwork" notice + final check (EKON, 2026-12-10) ---------- */
+.ek-notice.exact { align-items: flex-start; padding: 14px 16px; font-size: var(--ek-fs-14); line-height: var(--ek-lh-14); }
+.ek-notice.exact svg { color: #B45309; margin-top: 1px; flex: none; }
+.ek-notice.exact b { color: var(--ek-ink); }
+.review-back { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(11 18 32 / .45); backdrop-filter: blur(3px); animation: fade-in 200ms ease-out; overflow-y: auto; }
+.review { width: min(560px, 100%); display: grid; gap: 12px; padding: 24px; animation: review-in 320ms cubic-bezier(.2, .9, .25, 1.05); }
+@keyframes review-in { from { opacity: 0; transform: translateY(12px) scale(.97); } }
+.review-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; background: linear-gradient(180deg, #FBBF24, #D97706); box-shadow: 0 6px 16px -6px rgb(217 119 6 / .7); }
+.review .ek-title { margin: 0; }
+.review-line { margin: 0; color: var(--ek-text-2); }
+.review-line b { color: var(--ek-ink); }
+.review-list { display: grid; grid-template-columns: 150px minmax(0, 1fr); margin: 4px 0; border: 1px solid var(--ek-line); border-radius: var(--ek-r-md); overflow: hidden; }
+.review-list > div { display: contents; }
+.review-list dt, .review-list dd { margin: 0; padding: 9px 12px; border-bottom: 1px solid var(--ek-line-soft); }
+.review-list > div:last-child dt, .review-list > div:last-child dd { border-bottom: 0; }
+.review-list dt { color: var(--ek-text-2); background: var(--ek-inset); font-size: var(--ek-fs-13); }
+.review-list dd { color: var(--ek-ink); font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.review-do { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+@media (max-width: 560px) { .review-list { grid-template-columns: 110px minmax(0, 1fr); } .review-do .ek-btn { flex: 1; } }

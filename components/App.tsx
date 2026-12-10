@@ -144,8 +144,8 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
     return `M${x} ${y} C ${x + 60} ${y - 6}, ${x + 70} ${y - 90}, ${x - 30} ${y - 150} S ${x - 250} ${y - 300}, ${x - 330} ${y - 560}`;
   })() : "";
 
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const [review, setReview] = useState(false);
+  const send = async () => {
     setErr(null);
     setBusy(true);
     try {
@@ -202,8 +202,16 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
       setErr("Tick the box to confirm these details are true and belong to your business.");
       return;
     }
-    return send(e);
+    // Last stop before sending: the client reads every answer back against their paperwork (EKON, 2026-12-10).
+    e.preventDefault();
+    setErr(null);
+    setReview(true);
   };
+  const reviewRows: [string, string][] = [
+    ["Country", ca ? "Canada" : "United States"],
+    ...(["llcName", "ein", "firstName", "lastName", "phone", "email", "street", "city", "state", "zip"] as Field[]).map((f) => [labelFor(f, country), f === "state" && ca ? PROVINCE_NAMES[a.state] ?? a.state : a[f].trim()] as [string, string]),
+    ["Messaging volume", volumeText(a.volume)],
+  ];
 
   const field = (f: Field, extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {}, hint?: ReactNode) => (
     <label className="lbl" data-bad={errs[f] ? "" : undefined}>
@@ -233,6 +241,28 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
         <div className="ek-notice" data-tone="warn">{Icon.alert(16)}<div className="note-body"><b>EKON's note</b><span>{fix.note}</span></div></div>
       )}
 
+      <div className="ek-notice exact rise" data-tone="warn">{Icon.alert(18)}<div className="note-body">
+        <b>Type everything exactly as it shows on your paperwork</b>
+        <span>Same spelling, same capital letters, same punctuation. "Ridgeline Home Buyers, LLC" and "Ridgeline Home Buyers LLC" are different to the carriers, and a mismatch gets your request rejected.</span>
+      </div></div>
+
+      {review && (
+        <div className="review-back" role="dialog" aria-modal="true" aria-labelledby="review-title" onClick={(e) => { if (e.target === e.currentTarget) setReview(false); }}>
+          <div className="ek-card review">
+            <div className="review-ico">{Icon.alert(22)}</div>
+            <h2 id="review-title" className="ek-title">Does this match your paperwork exactly?</h2>
+            <p className="review-line">Check every letter against your {ca ? "CRA Business Number letter" : "IRS EIN letter"}: <b>spelling, capital letters, commas and periods</b>. Carriers reject requests when anything is even a little off.</p>
+            <dl className="review-list">
+              {reviewRows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || "—"}</dd></div>)}
+            </dl>
+            <div className="review-do">
+              <button type="button" className="ek-btn ek-btn-quiet ek-btn-lg" onClick={() => setReview(false)} autoFocus>Go back and fix</button>
+              <button type="button" className="ek-btn ek-btn-primary ek-btn-lg" onClick={() => { setReview(false); send(); }}>Yes, it all matches. Send it</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <form className="stack" onSubmit={check} noValidate>
         <section className="ek-card group rise" style={{ ["--i" as any]: 1 }}>
           <div className="g-head"><span className="g-num">1</span><div><h2 className="ek-h">{ca ? "Your business" : "Your LLC"}</h2><p className="ek-caption">{ca
@@ -249,7 +279,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
             </div>
           </div>
           <div className="grid2">
-            {field("llcName", { placeholder: ca ? "Ridgeline Home Buyers Inc." : "Ridgeline Home Buyers LLC", autoComplete: "organization" })}
+            {field("llcName", { placeholder: ca ? "Ridgeline Home Buyers Inc." : "Ridgeline Home Buyers LLC", autoComplete: "organization" }, ca ? "Exactly as on your CRA letter, capitals and punctuation included." : "Exactly as on your EIN letter, capitals and punctuation included.")}
             {ca
               ? field("ein", { placeholder: "123456789", inputMode: "numeric", autoComplete: "off" }, "The 9-digit number from the CRA. It's on your Business Number confirmation letter.")
               : field("ein", { placeholder: "12-3456789", inputMode: "numeric", autoComplete: "off" }, "9 digits. It's on your IRS EIN letter (CP 575 or 147C).")}
@@ -332,7 +362,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
           </label>
           <label className="confirm">
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-            <span>These details are true and belong to my business. EKON can use them to register my texting (A2P) for me.</span>
+            <span>These details are true, belong to my business and are <b>spelled exactly like my paperwork</b>. EKON can use them to register my texting (A2P) for me.</span>
           </label>
           {err && <div className="err">{err}</div>}
           <div className="send-row">
