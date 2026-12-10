@@ -27,6 +27,7 @@ export default function App() {
   const [editing, setEditing] = useState(false);
   const [crmName, setCrmName] = useState("");
   const [blank, setBlank] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
 
   useEffect(() => {
     const url = new URLSearchParams(window.location.search);
@@ -88,8 +89,8 @@ export default function App() {
           {showForm
             ? <Form start={mine?.answers ?? (demo && !blank ? DEMO_ANSWERS : blankAnswers())} fix={mine} demo={demo} crmName={crmName}
                 onCancel={mine ? () => setEditing(false) : undefined}
-                onDone={(m) => { setMine(m); setEditing(false); window.scrollTo({ top: 0 }); }} />
-            : <Tracker mine={mine!} onFix={() => { setEditing(true); window.scrollTo({ top: 0 }); }} />}
+                onDone={(m) => { setMine(m); setEditing(false); setCelebrate(true); window.scrollTo({ top: 0 }); }} />
+            : <Tracker mine={mine!} celebrate={celebrate} onFix={() => { setEditing(true); setCelebrate(false); window.scrollTo({ top: 0 }); }} />}
           <p className="foot">Questions? Message EKON support.</p>
         </div>
       </main>
@@ -111,11 +112,19 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
   const [confirmed, setConfirmed] = useState(false);
   const [aged, setAged] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [flying, setFlying] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const set = (f: Field) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setA((x) => ({ ...x, [f]: e.target.value }));
     if (errs[f]) setErrs((x) => ({ ...x, [f]: undefined }));
+  };
+
+  /** The send button folds into a paper plane that flies off, then the status screen takes over (about 0.7 s). Skipped for reduced motion. */
+  const flyThen = (m: Mine) => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onDone(m);
+    setFlying(true);
+    setTimeout(() => onDone(m), 720);
   };
 
   const send = async (e: React.FormEvent) => {
@@ -125,7 +134,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
     try {
       if (demo) {
         const now = new Date().toISOString();
-        onDone({ status: "received", note: "", submittedAt: now, updatedAt: now, history: [...(fix?.history ?? []), { status: "received", at: now }], answers: a, docs: [...(fix?.docs ?? []), ...files.map((f) => ({ name: f.name }))] });
+        flyThen({ status: "received", note: "", submittedAt: now, updatedAt: now, history: [...(fix?.history ?? []), { status: "received", at: now }], answers: a, docs: [...(fix?.docs ?? []), ...files.map((f) => ({ name: f.name }))] });
         return;
       }
       const form = new FormData();
@@ -133,7 +142,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
       form.set("data", JSON.stringify({ answers: a, aged, confirmed, name: crmName }));
       files.forEach((f) => form.append("docs", f));
       const d = await callForm<{ request: Mine }>(form);
-      onDone(d.request);
+      flyThen(d.request);
     } catch (e) {
       const x = e as ApiError & { problems?: Problems };
       if (x.problems) setErrs(x.problems);
@@ -278,7 +287,12 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
           {err && <div className="err">{err}</div>}
           <div className="send-row">
             {onCancel && <button type="button" className="ek-btn ek-btn-quiet ek-btn-lg" onClick={onCancel}>Cancel</button>}
-            <button className="ek-btn ek-btn-primary ek-btn-lg" disabled={busy}>{busy && <span className="spinner light" />}{fix ? "Send it again" : "Send to EKON"}</button>
+            <span className="send-wrap" data-fly={flying || undefined}>
+              <button className="ek-btn ek-btn-primary ek-btn-lg send-btn" disabled={busy || flying}>{busy && !flying && <span className="spinner light" />}{fix ? "Send it again" : "Send to EKON"}</button>
+              <span className="plane" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M21.5 2.5 10.5 13.5" /><path d="M21.5 2.5 15 21l-4.5-7.5L3 9l18.5-6.5Z" /></svg>
+              </span>
+            </span>
           </div>
         </section>
       </form>
@@ -317,9 +331,10 @@ const TRACK: { id: string; label: string }[] = [
 
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-function Tracker({ mine, onFix }: { mine: Mine; onFix: () => void }) {
+function Tracker({ mine, celebrate, onFix }: { mine: Mine; celebrate?: boolean; onFix: () => void }) {
   const s = STATUS_TEXT[mine.status];
-  const reached = mine.status === "received" ? 0 : mine.status === "approved" ? 2 : 1;
+  // How many steps are finished: sending to EKON is done the moment the client sends.
+  const finished = mine.status === "received" ? 1 : mine.status === "submitted" ? 2 : mine.status === "approved" ? 3 : 1;
   const stopped = mine.status === "needs_info" || mine.status === "rejected";
   const lastAt = (id: string) => [...mine.history].reverse().find((h) => h.status === id)?.at;
   const a = mine.answers;
@@ -345,12 +360,18 @@ function Tracker({ mine, onFix }: { mine: Mine; onFix: () => void }) {
 
         <ol className="track" aria-label="Progress">
           {TRACK.map((t, i) => {
-            const state = i < reached || (i === reached && mine.status === "approved") ? "done" : i === reached ? (stopped ? "stop" : "current") : "todo";
+            const state = i < finished ? "done" : i === finished ? (stopped ? "stop" : "current") : "todo";
+            const pop = celebrate && i === 0 && mine.status === "received";
             const at = i === 0 ? mine.submittedAt : lastAt(t.id);
             return (
-              <li key={t.id} data-state={state}>
-                <span className="t-mark">{state === "done" ? Icon.tick(14) : state === "stop" ? Icon.alert(13) : i + 1}</span>
-                <span className="t-text"><b>{state === "stop" ? s.label : t.label}</b><span className="ek-caption">{state === "done" && at ? when(at) : state === "current" ? "Now" : state === "stop" ? "Your turn" : ""}</span></span>
+              <li key={t.id} data-state={state} data-pop={pop || undefined}>
+                <span className="t-mark">
+                  {state === "done"
+                    ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="t-check" pathLength={1} d="m5 12 5 5 9-10" /></svg>
+                    : state === "stop" ? Icon.alert(13) : i + 1}
+                  {pop && <span className="sparks" aria-hidden="true">{Array.from({ length: 8 }, (_, k) => <i key={k} style={{ ["--a" as any]: `${k * 45 + 10}deg`, ["--d" as any]: `${(k % 3) * 25}ms` }} />)}</span>}
+                </span>
+                <span className="t-text"><b>{state === "stop" ? s.label : t.label}</b><span className="ek-caption">{state === "done" && at ? when(at) : state === "current" ? (i === 1 ? "Up next" : "Waiting on carriers") : state === "stop" ? "Your turn" : ""}</span></span>
               </li>
             );
           })}

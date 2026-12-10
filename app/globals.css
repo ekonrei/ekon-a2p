@@ -151,3 +151,36 @@ textarea.ek-input.note { height: auto; padding: 8px 12px; resize: vertical; line
 .panel p { margin: 0 0 14px; font-size: var(--ek-fs-14); line-height: var(--ek-lh-14); color: var(--ek-text-2); }
 .panel .lbl { margin-top: 14px; }
 .panel .ek-btn { margin-top: 18px; }
+
+/* ---------- send: plane + celebrate (about 1.5 s in all, off for reduced motion) ---------- */
+.send-wrap { position: relative; display: inline-flex; }
+.send-wrap .plane { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: grid; place-items: center; border-radius: 50%;
+  background: linear-gradient(180deg, var(--ek-blue-500), var(--ek-blue-600)); color: #fff; box-shadow: var(--ek-shadow-glow); opacity: 0; transform: scale(.4); pointer-events: none; }
+.send-wrap[data-fly] .send-btn { animation: send-fold 200ms cubic-bezier(.4, 0, .2, 1) forwards; }
+.send-wrap[data-fly] .plane { animation: plane-in 170ms 120ms cubic-bezier(.2, .8, .2, 1) forwards, plane-off 420ms 300ms cubic-bezier(.55, 0, .75, .3) forwards; }
+.send-wrap[data-fly] .plane svg { animation: plane-tilt 420ms 300ms ease-in forwards; }
+@keyframes send-fold { to { opacity: 0; transform: scale(.55); filter: blur(1px); } }
+@keyframes plane-in { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
+@keyframes plane-off { 0% { opacity: 1; transform: translate(0, 0) scale(1); } 100% { opacity: 0; transform: translate(260px, -320px) scale(.55); } }
+@keyframes plane-tilt { to { transform: rotate(-12deg); } }
+
+.track li[data-pop] .t-mark { position: relative; animation: mark-pop 460ms 80ms cubic-bezier(.3, 1.6, .5, 1) backwards, mark-glow 900ms 160ms ease-out; }
+.track li[data-pop] .t-check { stroke-dasharray: 1; stroke-dashoffset: 1; animation: check-draw 360ms 220ms cubic-bezier(.65, 0, .35, 1) forwards; }
+.track li[data-pop] .t-text b { animation: label-lift 380ms 260ms cubic-bezier(.2, .8, .2, 1) backwards; }
+.track li[data-pop]:not(:last-child)::after { transform-origin: left; animation: line-fill 520ms 420ms cubic-bezier(.65, 0, .35, 1) backwards; }
+@keyframes mark-pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes mark-glow { 0% { box-shadow: 0 0 0 0 rgb(var(--ek-live-rgb) / .45); } 100% { box-shadow: 0 0 0 14px rgb(var(--ek-live-rgb) / 0); } }
+@keyframes check-draw { to { stroke-dashoffset: 0; } }
+@keyframes label-lift { from { opacity: 0; transform: translateY(4px); } }
+@keyframes line-fill { from { transform: scaleX(0); } }
+.sparks { position: absolute; inset: 0; pointer-events: none; }
+.sparks i { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--ek-blue-500); opacity: 0;
+  animation: spark 620ms calc(260ms + var(--d, 0ms)) cubic-bezier(.2, .8, .3, 1) forwards; }
+.sparks i:nth-child(even) { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: var(--ek-blue-300, #93B4FF); }
+@keyframes spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(-12px) scale(1); } 60% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-34px) scale(.4); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .track li[data-pop] .t-mark, .track li[data-pop] .t-text b, .track li[data-pop]::after { animation: none; }
+  .track li[data-pop] .t-check { animation: none; stroke-dashoffset: 0; }
+  .sparks { display: none; }
+}
