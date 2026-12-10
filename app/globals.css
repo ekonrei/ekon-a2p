@@ -223,12 +223,52 @@ textarea.ek-input.note { height: auto; padding: 8px 12px; resize: vertical; line
 .sparks i:nth-child(even) { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: var(--ek-blue-300, #93B4FF); }
 @keyframes spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(-12px) scale(1); } 60% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-34px) scale(.4); } }
 
+/* ---------- a living badge for every status (EKON, 2026-12-10) ---------- */
+.status-head .badge { animation: badge-in 560ms 140ms cubic-bezier(.3, 1.6, .5, 1) backwards; }
+.status .ek-title, .status .status-line { animation: title-in 460ms 220ms cubic-bezier(.2, .8, .2, 1) backwards; }
+.status .status-line { animation-delay: 300ms; }
+@keyframes badge-in { from { opacity: 0; transform: scale(.55); } }
+.badge svg { position: relative; z-index: 1; }
+.badge .b-check { stroke-dasharray: 1; stroke-dashoffset: 1; animation: check-draw 440ms 420ms cubic-bezier(.65, 0, .35, 1) forwards; }
+.badge .halo { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; animation: halo 2.8s 900ms cubic-bezier(.2, .7, .3, 1) infinite; --halo: 16 185 129; }
+@keyframes halo { 0% { box-shadow: 0 0 0 0 rgb(var(--halo) / .45); } 70%, 100% { box-shadow: 0 0 0 16px rgb(var(--halo) / 0); } }
+
+/* With the carriers: blue, the plane cruises and a dashed orbit turns, the waiting step pulses. */
+.badge[data-kind="submitted"] { background: linear-gradient(180deg, #4F84FF, #1554F0); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 6px 16px -6px rgb(21 84 240 / .7); }
+.badge[data-kind="submitted"] .halo { --halo: 46 107 255; }
+.badge .b-plane { transform-box: fill-box; transform-origin: center; animation: cruise 2.6s 700ms ease-in-out infinite; }
+@keyframes cruise { 0%, 100% { transform: translate(-1px, 1px) rotate(0); } 50% { transform: translate(1.5px, -1.5px) rotate(-4deg); } }
+.badge .orbit { position: absolute; inset: -7px; border-radius: 50%; border: 1.5px dashed rgb(46 107 255 / .45); pointer-events: none; animation: spin 9s linear infinite, fade-in 500ms 500ms backwards; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fade-in { from { opacity: 0; } }
+.status[data-kind="submitted"] .track li[data-state="current"] .t-mark { animation: wait-pulse 2.2s 900ms ease-out infinite; }
+@keyframes wait-pulse { 0% { box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 0 0 0 rgb(46 107 255 / .45); } 70%, 100% { box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 0 0 10px rgb(46 107 255 / 0); } }
+.status[data-kind="submitted"] .track li[data-state="done"]:has(+ li[data-state="current"])::after { background: linear-gradient(90deg, var(--ek-line) 0%, var(--ek-line) 40%, rgb(46 107 255 / .65) 50%, var(--ek-line) 60%, var(--ek-line) 100%); background-size: 250% 100%; animation: flow 2.2s linear infinite; }
+@keyframes flow { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+/* Needs a fix: amber, a short nudge to get attention, then a steady amber pulse. */
+.badge[data-kind="needs_info"] { background: linear-gradient(180deg, #FBBF24, #D97706); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 6px 16px -6px rgb(217 119 6 / .7); }
+.badge[data-kind="needs_info"] .halo { --halo: 245 158 11; animation-duration: 2.2s; }
+.status[data-kind="needs_info"] .badge { animation: badge-in 560ms 140ms cubic-bezier(.3, 1.6, .5, 1) backwards, nudge 620ms 760ms ease-in-out; }
+@keyframes nudge { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(3deg); } }
+.status[data-kind="needs_info"] .status-do .ek-btn-primary { animation: cta-glow 2.2s 1.2s ease-out infinite; }
+@keyframes cta-glow { 0% { box-shadow: 0 0 0 0 rgb(46 107 255 / .4); } 70%, 100% { box-shadow: 0 0 0 10px rgb(46 107 255 / 0); } }
+
+/* Not approved: red, calm. The X draws in once; nothing loops. */
+.badge[data-kind="rejected"] { background: linear-gradient(180deg, #F87171, #DC2626); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 6px 16px -6px rgb(220 38 38 / .6); }
+.badge[data-kind="rejected"] .halo { display: none; }
+
+/* Approved: the full celebration the first time (same as sending), then a slow green glow. */
+.badge[data-kind="approved"] .halo { animation-duration: 3.2s; }
+
 @media (prefers-reduced-motion: reduce) {
   .track li[data-pop] .t-mark, .track li[data-pop] .t-text b, .track li[data-pop]::after { animation: none; }
   .track li[data-pop] .t-check { animation: none; stroke-dashoffset: 0; }
   .sparks, .confetti, .badge .ring, .status .shine { display: none; }
   .status[data-celebrate], .status[data-celebrate] .badge, .status[data-celebrate] .ek-title, .status[data-celebrate] .status-line { animation: none; }
   .status[data-celebrate] .b-check { animation: none; stroke-dashoffset: 0; }
+  .status-head .badge, .status .ek-title, .status .status-line, .badge .halo, .badge .orbit, .badge .b-plane, .status .track .t-mark, .status .track li::after, .status .status-do .ek-btn-primary { animation: none !important; }
+  .badge .b-check { animation: none; stroke-dashoffset: 0; }
 }
 
 /* ---------- US / Canada pick ---------- */

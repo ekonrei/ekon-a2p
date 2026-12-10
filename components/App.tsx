@@ -386,6 +386,17 @@ function Tracker({ mine, celebrate, onFix }: { mine: Mine; celebrate?: boolean; 
   // How many steps are finished: sending to EKON is done the moment the client sends.
   const finished = mine.status === "received" ? 1 : mine.status === "submitted" ? 2 : mine.status === "approved" ? 3 : 1;
   const stopped = mine.status === "needs_info" || mine.status === "rejected";
+  // The big moment (confetti, rings, shine): right after sending, and the first time a client sees they're approved.
+  const [approvedNew] = useState(() => {
+    if (mine.status !== "approved") return false;
+    try {
+      const key = `a2p-approved-seen:${mine.updatedAt}`;
+      if (!new URLSearchParams(location.search).has("demo") && localStorage.getItem(key)) return false;
+      localStorage.setItem(key, "1");
+    } catch {}
+    return true;
+  });
+  const party = (celebrate && mine.status === "received") || approvedNew;
   const lastAt = (id: string) => [...mine.history].reverse().find((h) => h.status === id)?.at;
   const a = mine.answers;
   const rows: [string, string][] = [
@@ -401,23 +412,30 @@ function Tracker({ mine, celebrate, onFix }: { mine: Mine; celebrate?: boolean; 
 
   return (
     <>
-      <section className="ek-card status rise" data-tone={s.tone} data-celebrate={celebrate && mine.status === "received" ? "" : undefined}>
-        {celebrate && mine.status === "received" && <span className="shine" aria-hidden="true" />}
+      <section className="ek-card status rise" data-tone={s.tone} data-kind={mine.status} data-celebrate={party ? "" : undefined}>
+        {party && <span className="shine" aria-hidden="true" />}
         <div className="status-top">
           <span className="ek-label">Your A2P request</span>
           <span className="ek-pill" data-tone={s.tone}>{s.label}</span>
         </div>
         <div className="status-head">
-          {(mine.status === "received" || mine.status === "approved") && (
-            <span className="badge" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path className="b-check" pathLength={1} d="m5 12.5 4.6 4.6L19 7.5" /></svg>
-              {celebrate && <>
+          {(
+            <span className="badge" data-kind={mine.status} aria-hidden="true">
+              {mine.status === "submitted" && <i className="orbit" />}
+              <i className="halo" />
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                {mine.status === "submitted" ? <g className="b-plane"><path d="M21 3 10.5 13.5" strokeWidth="2.1" /><path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3Z" strokeWidth="2.1" /></g>
+                  : mine.status === "needs_info" ? <><path className="b-check" pathLength={1} d="M12 6.5v7" /><path d="M12 17.6h.01" strokeWidth="3.2" /></>
+                  : mine.status === "rejected" ? <path className="b-check" pathLength={1} d="M7 7l10 10M17 7 7 17" />
+                  : <path className="b-check" pathLength={1} d="m5 12.5 4.6 4.6L19 7.5" />}
+              </svg>
+              {party && <>
                 <i className="ring r1" /><i className="ring r2" />
                 <span className="confetti">{CONFETTI.map((c, k) => <i key={k} data-k={c.k} style={{ ["--x" as any]: `${c.x}px`, ["--y" as any]: `${c.y}px`, ["--r" as any]: `${c.r}deg`, ["--d" as any]: `${c.d}ms`, ["--c" as any]: c.c }} />)}</span>
               </>}
             </span>
           )}
-          <h1 className="ek-title">{mine.status === "approved" ? "You're approved" : stopped ? s.label : mine.status === "received" ? "Sent! EKON is on it" : "EKON is on it"}</h1>
+          <h1 className="ek-title">{mine.status === "approved" ? "You're approved!" : stopped ? s.label : mine.status === "received" ? (celebrate ? "Sent! EKON is on it" : "EKON is on it") : "With the carriers"}</h1>
         </div>
         <p className="status-line">{s.line}</p>
 
