@@ -200,3 +200,15 @@ test("Canada: Business Number, province and postal code (EKON, 2026-12-10)", () 
   assert.equal(pl.business.entityType, "Corporation");
   assert.deepEqual(pl.business.address, { street: "450 Market St", city: "Toronto", state: "ON", zip: "M5V 3L9", country: "CA" });
 });
+
+test("agent key: Bearer header, falls back to the webhook secret, refuses short or wrong keys", async () => {
+  const { agentAllowed } = await import("../lib/agent.ts");
+  const env = { A2P_WEBHOOK_SECRET: "whsec_0123456789abcdef" };
+  assert.equal(agentAllowed("Bearer whsec_0123456789abcdef", env), true);
+  assert.equal(agentAllowed("Bearer nope", env), false);
+  assert.equal(agentAllowed(null, env), false);
+  assert.equal(agentAllowed("whsec_0123456789abcdef", env), false);
+  assert.equal(agentAllowed("Bearer agentkey-0123456789", { ...env, A2P_AGENT_KEY: "agentkey-0123456789" }), true);
+  assert.equal(agentAllowed("Bearer whsec_0123456789abcdef", { ...env, A2P_AGENT_KEY: "agentkey-0123456789" }), false);
+  assert.equal(agentAllowed("Bearer short", { A2P_WEBHOOK_SECRET: "short" }), false);
+});
