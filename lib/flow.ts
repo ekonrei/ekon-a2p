@@ -1,17 +1,14 @@
 // The rules for moving a request along, kept apart from the routes so the tests can check them.
 import { cleanCrmName, cleanNote, EDITABLE, FIELDS, MAX_DOCS, problems, tidy, type A2PRequest, type Answers, type Field, type Letter, type Status } from "./request.ts";
 
-export const DOCS_NEEDED = "Add your EIN letter (CP 575) or your Articles of Organization. A clear photo or a PDF both work.";
-
 export type SubmitResult = { ok: true; request: A2PRequest } | { ok: false; problems: Partial<Record<Field | "docs", string>>; error: string };
 
-/** Checks before anything is saved: can this client send, and are the answers good? New documents are only needed the first time. */
+/** Checks before anything is saved: can this client send, and are the answers good? Documents are optional (EKON, 2026-12-09). */
 export function precheck(existing: A2PRequest | null, raw: unknown, newDocs: number, confirmed: boolean): SubmitResult | null {
   if (existing && !EDITABLE.includes(existing.status)) {
     return { ok: false, problems: {}, error: "EKON is already working on your request, so it can't be changed right now." };
   }
   const p: Partial<Record<Field | "docs", string>> = problems(tidy(raw));
-  if (!newDocs && !existing?.docs.length) p.docs = DOCS_NEEDED;
   if (newDocs > 5) p.docs = "Upload up to 5 files at a time.";
   if (Object.keys(p).length) return { ok: false, problems: p, error: "A few answers need a look." };
   if (!confirmed) return { ok: false, problems: {}, error: "Tick the box to confirm these details are true and belong to your business." };

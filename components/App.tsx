@@ -155,8 +155,6 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
 
   const check = (e: React.FormEvent) => {
     const p: Problems = localProblems(a);
-    // The filled-in preview skips the file so it can be sent as is; a blank preview asks for it like the real form.
-    if (!files.length && !fix?.docs.length && !(demo && a.llcName === DEMO_ANSWERS.llcName)) p.docs = "Add your EIN letter (CP 575) or your Articles of Organization. A clear photo or a PDF both work.";
     const big = files.find((f) => f.size > 10 * 1024 * 1024);
     if (big) p.docs = `${big.name} is over 10 MB. Try a smaller photo or a PDF.`;
     setErrs(p);
@@ -205,20 +203,20 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
 
       <form className="stack" onSubmit={check} noValidate>
         <section className="ek-card group rise" style={{ ["--i" as any]: 1 }}>
-          <div className="g-head"><span className="g-num">1</span><div><h2 className="ek-h">Your LLC</h2><p className="ek-caption">Type both exactly as they appear on the EIN letter the IRS sent you, then add your documents.</p></div></div>
+          <div className="g-head"><span className="g-num">1</span><div><h2 className="ek-h">Your LLC</h2><p className="ek-caption">Type both exactly as they appear on the EIN letter the IRS sent you. Adding the letter helps EKON get the name exactly right.</p></div></div>
           <div className="grid2">
             {field("llcName", { placeholder: "Ridgeline Home Buyers LLC", autoComplete: "organization" })}
             {field("ein", { placeholder: "12-3456789", inputMode: "numeric", autoComplete: "off" }, "9 digits. It's on your IRS EIN letter (CP 575 or 147C).")}
           </div>
           <div className="lbl" data-bad={errs.docs ? "" : undefined}>
-            <span className="ek-field-label">Business documents</span>
+            <span className="ek-field-label">Business documents <span className="opt">(optional)</span></span>
             <label id="f-docs" tabIndex={0} className="drop" data-drag={drag || undefined}
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
               onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files); }}>
               <input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,image/webp,.pdf,.jpg,.jpeg,.png,.heic" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
               <span className="drop-ico">{Icon.upload(20)}</span>
               <span className="drop-text">
-                <b>{fix?.docs.length ? "Add more documents (only if EKON asked)" : "Upload your EIN letter (CP 575) and/or Articles of Organization"}</b>
+                <b>{fix?.docs.length ? "Add more documents (only if EKON asked)" : "Upload your EIN letter (CP 575) and/or Articles of Organization, if you have them"}</b>
                 <span className="ek-caption">Drag files here or click. You can add several. PDF, JPG, PNG or HEIC, up to 10 MB each. The IRS 147C letter works too.</span>
               </span>
             </label>

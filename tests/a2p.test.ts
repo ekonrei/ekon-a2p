@@ -98,10 +98,9 @@ import { payload, send, sign } from "../lib/webhook.ts";
 import crypto from "node:crypto";
 import http from "node:http";
 
-test("a document is needed the first time; files sent with a fix are added to the old ones", () => {
+test("documents are optional; files sent with a fix are added to the old ones", () => {
   const none = submit(null, "loc12345", good, "", true, NOW, [], "id-1");
-  assert.equal(none.ok, false);
-  if (!none.ok) assert.match(none.problems.docs!, /Articles of Organization/);
+  assert.equal(none.ok, true);
   const six = submit(null, "loc12345", good, "", true, NOW, Array(6).fill(LET), "id-1");
   assert.equal(six.ok, false);
   const first = submit(null, "loc12345", good, "", true, NOW, [LET], "id-1");
