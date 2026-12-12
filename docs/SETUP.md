@@ -43,3 +43,14 @@ A webhook that is down or slow (5-second limit) never stops the client's form. O
 made-up submission and shows what your webhook answered.
 
 Previews with made-up data: `YOUR-APP-URL/?demo=form`, `?demo=received`, `?demo=needs_info`, `?demo=approved`, and `YOUR-APP-URL/admin?demo`.
+
+## Signed CRM sign-in (2026-12-12)
+
+The CRM menu link's `k` key is the same for every client, so on its own it can't prove which sub-account is open.
+Two Railway variables turn on HighLevel's signed sign-in (the same values on every EKON app):
+
+- `GHL_SSO_KEY`: the Shared Secret of EKON's private Marketplace app ("EKON Apps").
+- `SSO_REQUIRED`: `true` once the sign-in is confirmed working. Until then the plain key still opens the app.
+
+The CRM page answers through EKON's sign-in helper (loaded with the Send Blast add-ons in the agency Custom JavaScript;
+needs `GHL_APP_ID` on Send Blast). See ekon-sendblaster `app/addons/ekon-sso.js/route.ts`.

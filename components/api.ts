@@ -1,4 +1,5 @@
 "use client";
+import { askCrmForSignIn } from "./crmSignIn";
 
 // The session lives in memory only. Browsers block cookies inside an embedded page, so none are used.
 let token: string | null = null;
@@ -16,11 +17,22 @@ export class ApiError extends Error {
 
 export async function signIn(locationId: string, k: string): Promise<void> {
   creds = { locationId, k };
-  const res = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ locationId, k }) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.token) throw new ApiError(data.error || "Couldn't sign in.", res.status);
+  const post = (note: string | null) => fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ locationId, k, sso: note }) });
+  // The menu-link key first. When the server says the key alone isn't enough (SSO_REQUIRED), ask the CRM page for
+  // HighLevel's signed sign-in and send that (components/crmSignIn.ts). It's kept for quiet re-sign-ins.
+  let res = await post(ssoNote);
+  let data = await res.json().catch(() => ({}));
+  if (!res.ok && data.sso === "required") {
+    ssoNote = await askCrmForSignIn();
+    if (ssoNote) { res = await post(ssoNote); data = await res.json().catch(() => ({})); }
+  }
+  if (!res.ok || !data.token) { ssoNote = null; throw new ApiError(data.error || "Couldn't sign in.", res.status); }
   token = data.token;
 }
+
+/** HighLevel's signed sign-in note, once the CRM handed it over (other EKON apps can be connected with it too). */
+let ssoNote: string | null = null;
+export const signedNote = () => ssoNote;
 
 export async function call<T = any>(body: Record<string, unknown>, retried = false): Promise<T> {
   let res: Response;
