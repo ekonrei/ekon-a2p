@@ -10,7 +10,13 @@ const json = (data: unknown, status = 200) => NextResponse.json(data, { status }
 
 // Wrong keys slow down per caller: 10 tries, then 15 minutes.
 const tries = new Map<string, { n: number; until: number }>();
-const caller = (req: Request) => (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
+// The caller's address as Railway's edge reports it: x-real-ip, else the LAST x-forwarded-for hop (the one the edge
+// added). The first hop is whatever the caller typed, so counting by it let anyone dodge the limit.
+const caller = (req: Request) => {
+  const real = (req.headers.get("x-real-ip") || "").trim();
+  const hops = (req.headers.get("x-forwarded-for") || "").split(",").map((h) => h.trim()).filter(Boolean);
+  return (real || hops[hops.length - 1] || "local").slice(0, 64);
+};
 
 /**
  * For EKON's assistant (Grok). POST JSON with header "Authorization: Bearer <A2P_AGENT_KEY or A2P_WEBHOOK_SECRET>".
