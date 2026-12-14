@@ -1,4 +1,6 @@
 // Tells EKON's other systems about each submission: a signed POST to A2P_WEBHOOK_URL (Stripe-style signature).
+// When A2P_WEBHOOK_BEARER_SECRET is set, the same POST also sends Authorization: Bearer <that secret>
+// for receivers that reject the Stripe-style header. Unset, the request is unchanged.
 // It never holds up or breaks the client's form: no URL means nothing is sent, and errors are only logged.
 import crypto from "node:crypto";
 import { countryOf, VOLUMES, type A2PRequest } from "./request.ts";
@@ -63,6 +65,10 @@ export async function send(data: unknown, env: Record<string, string | undefined
   // Trimmed: a space or line break pasted into Railway would otherwise change every signature.
   const secret = (env.A2P_WEBHOOK_SECRET || "").trim();
   if (secret) headers["X-Webhook-Signature"] = sign(body, secret);
+  // Separate from A2P_WEBHOOK_SECRET (that one also authenticates /api/agent). Trimmed the same way.
+  // Only the header is added; the secret is never written to logs.
+  const bearer = (env.A2P_WEBHOOK_BEARER_SECRET || "").trim();
+  if (bearer) headers["Authorization"] = `Bearer ${bearer}`;
   try {
     const res = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(5000), redirect: "manual" });
     return { sent: true, status: res.status, ok: res.ok };
