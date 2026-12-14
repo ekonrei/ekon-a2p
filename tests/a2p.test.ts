@@ -159,21 +159,55 @@ test("signature is Stripe-style t=...,v1=HMAC(t.body)", () => {
 test("send skips with no URL, refuses plain http, and delivers a signed body", async () => {
   assert.deepEqual(await send({}, {}), { sent: false, reason: "A2P_WEBHOOK_URL isn't set." });
   assert.equal((await send({}, { A2P_WEBHOOK_URL: "http://example.com/x" })).sent, false);
-  let got: { sig: string; body: string } | null = null;
+  let got: { sig: string; auth: string | undefined; body: string } | null = null;
   const srv = http.createServer((req, res) => {
     let b = "";
     req.on("data", (c) => (b += c));
-    req.on("end", () => { got = { sig: String(req.headers["x-webhook-signature"]), body: b }; res.end("ok"); });
+    req.on("end", () => { got = { sig: String(req.headers["x-webhook-signature"]), auth: req.headers.authorization, body: b }; res.end("ok"); });
   });
   await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
   const port = (srv.address() as any).port;
   const res = await send({ hi: 1 }, { A2P_WEBHOOK_URL: `http://127.0.0.1:${port}/hook`, A2P_WEBHOOK_SECRET: "shh" });
   srv.close();
   assert.deepEqual(res, { sent: true, status: 200, ok: true });
-  const { sig, body } = got!;
+  const { sig, auth, body } = got!;
   const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sig)!;
   assert.equal(body, '{"hi":1}');
+  assert.equal(auth, undefined, "no bearer header unless A2P_WEBHOOK_BEARER_SECRET is set");
   assert.equal(v1, crypto.createHmac("sha256", "shh").update(`${t}.${body}`).digest("hex"));
+});
+
+test("A2P_WEBHOOK_BEARER_SECRET sends Authorization Bearer and does not change the Stripe signature", async () => {
+  let got: { sig: string | undefined; auth: string | undefined; body: string } | null = null;
+  const srv = http.createServer((req, res) => {
+    let b = "";
+    req.on("data", (c) => (b += c));
+    req.on("end", () => { got = { sig: req.headers["x-webhook-signature"] as string | undefined, auth: req.headers.authorization, body: b }; res.end("ok"); });
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+  const port = (srv.address() as any).port;
+  const url = `http://127.0.0.1:${port}/hook`;
+  try {
+    const blank = await send({ hi: 1 }, { A2P_WEBHOOK_URL: url, A2P_WEBHOOK_SECRET: "shh", A2P_WEBHOOK_BEARER_SECRET: " \n\t " });
+    assert.equal(blank.sent, true);
+    assert.equal(got!.auth, undefined, "a blank bearer secret adds no Authorization header");
+    assert.match(got!.sig || "", /^t=\d+,v1=[0-9a-f]{64}$/);
+
+    const both = await send({ hi: 1 }, { A2P_WEBHOOK_URL: url, A2P_WEBHOOK_SECRET: "shh", A2P_WEBHOOK_BEARER_SECRET: "  receiver-secret  " });
+    assert.deepEqual(both, { sent: true, status: 200, ok: true });
+    assert.equal(got!.body, '{"hi":1}');
+    assert.equal(got!.auth, "Bearer receiver-secret");
+    const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(got!.sig!)!;
+    assert.equal(v1, crypto.createHmac("sha256", "shh").update(`${t}.${got!.body}`).digest("hex"));
+    assert.notEqual(v1, crypto.createHmac("sha256", "receiver-secret").update(`${t}.${got!.body}`).digest("hex"));
+
+    const bearerOnly = await send({ hi: 1 }, { A2P_WEBHOOK_URL: url, A2P_WEBHOOK_BEARER_SECRET: "receiver-secret" });
+    assert.equal(bearerOnly.sent, true);
+    assert.equal(got!.auth, "Bearer receiver-secret");
+    assert.equal(got!.sig, undefined, "the Stripe header still depends only on A2P_WEBHOOK_SECRET");
+  } finally {
+    srv.close();
+  }
 });
 
 test("Canada: Business Number, province and postal code (EKON, 2026-12-10)", () => {
