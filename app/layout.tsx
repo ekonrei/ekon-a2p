@@ -15,7 +15,9 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
+      {/* Night mode and text size, picked in the CRM's top bar. Does nothing until the CRM page sends a choice. See docs/CRM-DISPLAY.md in ekon-sendblaster. */}
+      <head><script async src="https://ekon-sendblaster-production.up.railway.app/addons/app-display.js" /></head>
       <body>{children}</body>
     </html>
   );
