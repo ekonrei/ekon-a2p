@@ -2,7 +2,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { env } from "./env.ts";
-import { cleanDocs, FIELDS, isStatus, tidy, type A2PRequest } from "./request.ts";
+import { cleanDocs, FIELDS, isStatus, tidy, type A2PRequest, type HistoryLine, type Told } from "./request.ts";
 
 export class StoreError extends Error {
   setup: boolean;
@@ -67,11 +67,15 @@ async function rest(pathAndQuery: string, init: RequestInit = {}): Promise<any> 
 
 const iso = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : new Date(0).toISOString());
 
+const told = (t: any): { told?: Told } => (!t || typeof t !== "object" ? {} : {
+  told: t.ok === true ? { ok: true, tries: Number(t.tries) || 0 } : { ok: false, tries: Number(t.tries) || 0, next: typeof t.next === "string" ? iso(t.next) : null, ...(t.why ? { why: String(t.why).slice(0, 300) } : {}) },
+});
+
 /** A stored row, checked field by field, in the app's shape. */
 export function shape(row: any): A2PRequest {
   const answers = tidy(Object.fromEntries(FIELDS.map((f) => [f, row?.[DB[f]] ?? row?.[f]])));
   const history = Array.isArray(row?.history)
-    ? row.history.filter((h: any) => h && isStatus(h.status)).map((h: any) => ({ status: h.status, at: iso(h.at) })).slice(-50)
+    ? row.history.filter((h: any) => h && isStatus(h.status)).map((h: any): HistoryLine => ({ status: h.status, at: iso(h.at), ...told(h.told) })).slice(-50)
     : [];
   return {
     ...answers,
@@ -119,6 +123,21 @@ export async function saveRequest(r: A2PRequest): Promise<void> {
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify(toRow(r)),
   });
+}
+
+/** Writes only the history, and only when the request is still the one that was read. False: somebody changed it. */
+export async function patchHistory(r: A2PRequest, history: HistoryLine[]): Promise<boolean> {
+  const file = useFile();
+  if (file) {
+    const all = await readFile(file), row = all[r.location_id];
+    if (!row || iso(row.updated_at) !== r.updated_at || row.submission_id !== r.submission_id) return false;
+    row.history = history;
+    await fs.writeFile(file, JSON.stringify(all, null, 2));
+    return true;
+  }
+  const q = `location_id=eq.${encodeURIComponent(r.location_id)}&submission_id=eq.${encodeURIComponent(r.submission_id)}&updated_at=eq.${encodeURIComponent(r.updated_at)}`;
+  const rows = await rest(`${TABLE}?${q}&select=location_id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ history }) });
+  return Array.isArray(rows) && rows.length > 0;
 }
 
 export async function listAll(): Promise<A2PRequest[]> {

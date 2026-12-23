@@ -44,7 +44,10 @@ When `A2P_WEBHOOK_BEARER_SECRET` is set, the same POST also sends `Authorization
 that only accepts a bearer token (and not the Stripe-style signature) can take it. `A2P_WEBHOOK_SECRET` is unchanged and
 still signs the Stripe header and `/api/agent`. `/api/health` reports `webhookBearer: true` when the bearer secret is
 set, and never the value.
-A webhook that is down or slow (5-second limit) never stops the client's form. On `/admin`, **Send test webhook** sends one
+A webhook that is down or slow (5-second limit) never stops the client's form. A send that fails is tried again after 1, 5
+and 30 minutes, then 2, 6 and 16 hours, also after a restart (`lib/alerts.ts`). While it hasn't arrived, `/admin` marks the
+request **Alert failed**, with why and a **Send again** button, and EKON's own CRM shows a count. The same send can arrive
+twice, always with the same `submissionId`: skip one you already have. On `/admin`, **Send test webhook** sends one
 made-up submission and shows what your webhook answered.
 
 Previews with made-up data: `YOUR-APP-URL/?demo=form`, `?demo=received`, `?demo=needs_info`, `?demo=approved`, and `YOUR-APP-URL/admin?demo`.

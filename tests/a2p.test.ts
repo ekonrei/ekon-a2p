@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { problems, tidy } from "../lib/request.ts";
+import { lastReceived, problems, tidy } from "../lib/request.ts";
 import { clientView, precheck, setStatus, submit } from "../lib/flow.ts";
 import { shape } from "../lib/store.ts";
 
@@ -101,6 +101,11 @@ test("the client view carries their answers and status, nothing else", () => {
 
 import { letterProblem, sniff } from "../lib/letter.ts";
 import { payload, send, sign } from "../lib/webhook.ts";
+import { notTold, tell, tellDue, toldOf, WAIT_MIN } from "../lib/alerts.ts";
+import { getRequest, saveRequest } from "../lib/store.ts";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import crypto from "node:crypto";
 import http from "node:http";
 
@@ -245,4 +250,38 @@ test("agent key: Bearer header, falls back to the webhook secret, refuses short 
   assert.equal(agentAllowed("Bearer agentkey-0123456789", { ...env, A2P_AGENT_KEY: "agentkey-0123456789" }), true);
   assert.equal(agentAllowed("Bearer whsec_0123456789abcdef", { ...env, A2P_AGENT_KEY: "agentkey-0123456789" }), false);
   assert.equal(agentAllowed("Bearer short", { A2P_WEBHOOK_SECRET: "short" }), false);
+});
+
+test("an alert that fails is tried again, survives a restart, shows as failed, and stops once it arrives", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "a2p-"));
+  const before = process.env.A2P_LOCAL_STORE;
+  process.env.A2P_LOCAL_STORE = path.join(dir, "r.json");
+  try {
+    const s = submit(null, "locAlert0001", good, "Ridgeline", true, NOW, [], "sub-9", true);
+    assert.ok(s.ok);
+    if (!s.ok) return;
+    await saveRequest(s.request);
+    const t0 = Date.parse(NOW), min = 60_000, got: string[] = [];
+    let up = false;
+    const via = async (d: any) => { got.push(d.submissionId); return up ? { sent: true as const, status: 200, ok: true } : { sent: true as const, status: 503, ok: false }; };
+    assert.equal(notTold((await getRequest("locAlert0001"))!), false, "not tried yet: nothing to worry about");
+    let r = (await tell("locAlert0001", { now: t0, via }))!;
+    assert.equal(notTold(r), true);
+    assert.deepEqual(toldOf(r), { ok: false, tries: 1, next: new Date(t0 + min).toISOString(), why: "Your other system answered with error 503." });
+    assert.equal(await tellDue({ now: t0 + min / 2, via }), 0, "waits its minute");
+    for (let i = 0, t = t0; i < WAIT_MIN.length; i++) { t += WAIT_MIN[i] * min; assert.equal(await tellDue({ now: t, via }), 1); }
+    r = (await getRequest("locAlert0001"))!;
+    assert.equal(toldOf(r)!.next, null, "gave up after about a day");
+    assert.equal(await tellDue({ now: t0 + 99 * 24 * 60 * min, via }), 0);
+    assert.equal(JSON.stringify(clientView(r)).includes("told"), false, "the client never sees it");
+    // EKON changing the status while a try is under way isn't undone by it.
+    up = true;
+    r = (await tell("locAlert0001", { force: true, now: t0, via: async (d) => { await saveRequest(setStatus(r, "submitted", "", "2026-12-10T10:00:00.000Z")); return via(d); } }))!;
+    assert.equal(r.status, "submitted");
+    assert.equal(lastReceived((await getRequest("locAlert0001"))!)!.told!.ok, true);
+    assert.equal(notTold(r), false);
+    assert.equal(got.length, 2 + WAIT_MIN.length);
+  } finally {
+    if (before === undefined) delete process.env.A2P_LOCAL_STORE; else process.env.A2P_LOCAL_STORE = before;
+  }
 });
