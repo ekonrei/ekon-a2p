@@ -230,7 +230,7 @@ function Form({ start, fix, demo, crmName, onCancel, onDone }: {
             <h1 className="ek-title">Get your texting approved</h1>
             <p>Carriers only deliver business texts from registered numbers. That registration is called A2P. Send EKON your business details below and EKON submits it for you.</p>
             <div className="ek-chips">
-              <span className="ek-chip">{Icon.tick(14)}Free</span>
+              <span className="ek-chip">{Icon.tick(14)}One-time fee from $23.50</span>
               <span className="ek-chip">{Icon.clock(14)}Approval in 2 to 5 days</span>
               <span className="ek-chip">{Icon.key(14)}You need your own LLC and EIN (or in Canada, your Business Number)</span>
             </div>
