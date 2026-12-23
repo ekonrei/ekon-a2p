@@ -6,10 +6,10 @@ import { openSso, ssoKey, ssoRequired } from "@/lib/ghlSso";
 
 export const dynamic = "force-dynamic";
 
-const OUTSIDE = "This page only opens from inside your CRM. Use the Request A2P link in the CRM's side menu.";
+const OUTSIDE = "This page only opens from inside your CRM. Click your profile picture at the top right of your CRM, then Request A2P.";
 
 const MISSING_EMBED = "Request A2P isn't finished being set up: EMBED_KEY is missing from the hosting variables.";
-const SSO_NEEDED = "We couldn't confirm your CRM login. Reload this page from the link in your CRM's side menu.";
+const SSO_NEEDED = "We couldn't confirm your CRM login. Click your profile picture at the top right of your CRM, then Request A2P, to open it again.";
 
 /** The CRM's menu link (sub-account id + embed key), or HighLevel's signed sign-in, becomes a short-lived session. */
 export async function POST(req: Request) {

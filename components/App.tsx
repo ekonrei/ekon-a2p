@@ -67,7 +67,7 @@ export default function App() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="logo" src="/logo.png" alt="EKON" />
           <h2>{phase === "outside" ? "Open this from your CRM" : "Couldn't open Request A2P"}</h2>
-          <p>{message || "Click Request A2P in your CRM's left menu."}</p>
+          <p>{message || "Click your profile picture at the top right of your CRM, then Request A2P."}</p>
         </div>
       </div>
     );
