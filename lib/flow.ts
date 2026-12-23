@@ -1,5 +1,5 @@
 // The rules for moving a request along, kept apart from the routes so the tests can check them.
-import { cleanCrmName, cleanNote, countryFrom, EDITABLE, FIELDS, MAX_DOCS, problems, tidy, type A2PRequest, type Answers, type Field, type Letter, type Status } from "./request.ts";
+import { cleanCrmName, cleanNote, countryFrom, EDITABLE, FIELDS, MAX_DOCS, problems, tidy, type A2PRequest, type Answers, type Field, type HistoryLine, type Letter, type Status } from "./request.ts";
 
 export type SubmitResult = { ok: true; request: A2PRequest } | { ok: false; problems: Partial<Record<Field | "docs", string>>; error: string };
 
@@ -19,12 +19,16 @@ export function precheck(existing: A2PRequest | null, raw: unknown, newDocs: num
   return null;
 }
 
-/** The client sends their answers. Allowed for a first request, or after EKON asked for a fix or it wasn't approved. */
-export function submit(existing: A2PRequest | null, locationId: string, raw: unknown, crmName: unknown, confirmed: boolean, now: string, docs: Letter[], id: string): SubmitResult {
+/**
+ * The client sends their answers. Allowed for a first request, or after EKON asked for a fix or it wasn't approved.
+ * alert: EKON's other system has to hear about it (lib/alerts.ts).
+ */
+export function submit(existing: A2PRequest | null, locationId: string, raw: unknown, crmName: unknown, confirmed: boolean, now: string, docs: Letter[], id: string, alert = false): SubmitResult {
   const stop = precheck(existing, raw, docs.length, confirmed);
   if (stop) return stop;
   const answers = tidy(raw);
-  const history = [...(existing?.history ?? []), { status: "received" as Status, at: now }];
+  const line: HistoryLine = { status: "received", at: now, ...(alert ? { told: { ok: false, tries: 0, next: now } } : {}) };
+  const history = [...(existing?.history ?? []), line];
   return {
     ok: true,
     request: {
@@ -61,5 +65,5 @@ export function clientView(r: A2PRequest | null) {
   if (!r) return { request: null };
   const answers = Object.fromEntries(FIELDS.map((f) => [f, r[f]])) as Answers;
   const docs = r.docs.map((d) => ({ name: d.name }));
-  return { request: { status: r.status, note: r.note, submittedAt: r.submitted_at, updatedAt: r.updated_at, history: r.history, answers, docs } };
+  return { request: { status: r.status, note: r.note, submittedAt: r.submitted_at, updatedAt: r.updated_at, history: r.history.map((h) => ({ status: h.status, at: h.at })), answers, docs } };
 }

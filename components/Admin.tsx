@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { countryOf, daysSince, FIELDS, labelFor, volumeText, STATUS_TEXT, type A2PRequest, type Status } from "@/lib/request";
+import { countryOf, daysSince, FIELDS, labelFor, lastReceived, volumeText, STATUS_TEXT, type A2PRequest, type Status } from "@/lib/request";
 import { admin, adminBlob, ApiError } from "./api";
 import { Icon } from "./icons";
 
@@ -23,6 +23,9 @@ const MOVES: { to: Status; label: string; tone?: "primary" | "danger" }[] = [
   { to: "received", label: "Back to To submit" },
 ];
 
+/** The try to tell EKON's other system that failed, while the request still waits for EKON. */
+const untold = (r: A2PRequest) => { const t = r.status === "received" ? lastReceived(r)?.told : null; return t && !t.ok && t.tries > 0 ? t : null; };
+
 const day = (n: number) => new Date(Date.now() - n * 864e5).toISOString();
 const demoRow = (id: string, crm: string, llc: string, first: string, last: string, status: Status, sent: number, note = ""): A2PRequest => ({
   location_id: id, crm_name: crm, llcName: llc, ein: "12-3456789", firstName: first, lastName: last, phone: "(317) 555-0142",
@@ -33,7 +36,8 @@ const demoRow = (id: string, crm: string, llc: string, first: string, last: stri
 /** Made-up requests for the preview (?demo). */
 const DEMO: A2PRequest[] = [
   demoRow("aB3dEf9GhJ2kLm4N", "Ridgeline Home Buyers", "Ridgeline Home Buyers LLC", "Jordan", "Price", "received", 2),
-  { ...demoRow("Qw7eRt5YuI8oPa1S", "Hoosier Land Co", "Hoosier Land Company LLC", "Casey", "Morgan", "received", 0), volume: "high" },
+  { ...demoRow("Qw7eRt5YuI8oPa1S", "Hoosier Land Co", "Hoosier Land Company LLC", "Casey", "Morgan", "received", 0), volume: "high",
+    history: [{ status: "received", at: day(0), told: { ok: false, tries: 2, next: day(0), why: "Your other system answered with error 503." } }] },
   demoRow("Zx2cVb6NmQ9wEr3T", "Cardinal Cash Offers", "Cardinal Cash Offers LLC", "Riley", "Brooks", "submitted", 4),
   demoRow("Lk8jHg4FdS1aPo6I", "Midwest Lot Buyers", "Midwest Lot Buyers LLC", "Avery", "Lane", "needs_info", 5, "The LLC name has to match your EIN letter exactly."),
   demoRow("Mn5bVc1XzA7sDf3G", "Crossroads Properties", "Crossroads Properties LLC", "Taylor", "Reed", "approved", 9),
@@ -119,6 +123,17 @@ export default function Admin() {
     }
   };
 
+  const tellAgain = async (r: A2PRequest) => {
+    setErr(null);
+    if (demo) return;
+    try {
+      const next = (await admin<{ request: A2PRequest | null }>({ action: "tell", locationId: r.location_id })).request;
+      if (next) put(next);
+    } catch (e) {
+      setErr((e as ApiError).message);
+    }
+  };
+
   const remove = async (r: A2PRequest) => {
     setErr(null);
     try {
@@ -150,6 +165,7 @@ export default function Admin() {
   const shown = all
     .filter((r) => FILTERS.find((x) => x.id === filter)!.has.includes(r.status))
     .sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
+  const missed = all.filter(untold).length;
   const current = all.find((r) => r.location_id === open) ?? null;
 
   return (
@@ -178,6 +194,8 @@ export default function Admin() {
         {err && <div className="ek-notice" data-tone="stop">{Icon.alert(16)}<span>{err}</span></div>}
         {hookMsg && <div className="ek-notice" data-tone={hookMsg.tone}>{hookMsg.tone === "live" ? Icon.done(16) : Icon.alert(16)}<span>{hookMsg.text}</span></div>}
 
+        {missed > 0 && <div className="ek-notice" data-tone="stop">{Icon.alert(16)}<span>{missed === 1 ? "1 new request didn't reach your other system." : `${missed} new requests didn't reach your other system.`} {missed === 1 ? "It's" : "They're"} marked Alert failed in the list.</span></div>}
+
         <div className="admin-grid" data-open={current ? "" : undefined}>
           <section className="ek-panel rise">
             <div className="list-head">
@@ -195,7 +213,7 @@ export default function Admin() {
                     return (
                       <tr key={r.location_id} className="pick" data-on={open === r.location_id || undefined} onClick={() => setOpen(r.location_id)}>
                         <td><div className="who"><b>{r.crm_name || r.llcName}</b><span className="ek-caption">{[r.llcName, r.volume === "high" ? "High volume" : r.volume === "low" ? "Low volume" : "", countryOf(r.state) === "CA" ? "Canada" : ""].filter(Boolean).join(" · ")}</span></div></td>
-                        <td><span className="ek-pill" data-tone={s.tone}>{s.label}</span></td>
+                        <td><span className="ek-pill" data-tone={s.tone}>{s.label}</span>{untold(r) && <> <span className="ek-pill" data-tone="stop">Alert failed</span></>}</td>
                         <td>{new Date(r.submitted_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</td>
                         <td>{wait === 0 ? "Today" : <span data-late={r.status === "received" && wait >= 1 ? "" : undefined}>{wait} {wait === 1 ? "day" : "days"}</span>}</td>
                       </tr>
@@ -207,19 +225,21 @@ export default function Admin() {
             </div>
           </section>
 
-          {current && <Detail key={current.location_id + current.status} r={current} demo={demo} onClose={() => setOpen(null)} onMove={move} onDelete={remove} />}
+          {current && <Detail key={current.location_id + current.status} r={current} demo={demo} onClose={() => setOpen(null)} onMove={move} onTell={tellAgain} onDelete={remove} />}
         </div>
       </main>
     </div>
   );
 }
 
-function Detail({ r, demo, onClose, onMove, onDelete }: {
-  r: A2PRequest; demo: boolean; onClose: () => void; onMove: (r: A2PRequest, to: Status, note: string) => Promise<void>; onDelete: (r: A2PRequest) => Promise<void>;
+function Detail({ r, demo, onClose, onMove, onTell, onDelete }: {
+  r: A2PRequest; demo: boolean; onClose: () => void; onMove: (r: A2PRequest, to: Status, note: string) => Promise<void>; onTell: (r: A2PRequest) => Promise<void>; onDelete: (r: A2PRequest) => Promise<void>;
 }) {
   const [note, setNote] = useState(r.note);
   const [busy, setBusy] = useState<Status | null>(null);
   const [sure, setSure] = useState(false);
+  const [telling, setTelling] = useState(false);
+  const miss = untold(r);
   const s = STATUS_TEXT[r.status];
   const needsNote = (to: Status) => (to === "needs_info" || to === "rejected") && !note.trim();
   const c = countryOf(r.state);
@@ -251,6 +271,13 @@ function Detail({ r, demo, onClose, onMove, onDelete }: {
         <span className="ek-pill" data-tone={s.tone}>{s.label}</span>
         <button className="ek-btn ek-btn-quiet ek-btn-icon" onClick={onClose} aria-label="Close">×</button>
       </div>
+
+      {miss && (
+        <div className="ek-notice" data-tone="stop">{Icon.alert(16)}
+          <span>Your other system didn't get this request. {miss.why} {miss.next ? "It's tried again by itself." : "It was tried for a day and stopped."}</span>
+          <button className="ek-btn" disabled={telling} onClick={async () => { setTelling(true); await onTell(r); setTelling(false); }}>{telling && <span className="spinner" />}Send again</button>
+        </div>
+      )}
 
       <div className="d-sec">
         <div className="d-sec-head"><span className="ek-label">Copy into HighLevel</span><Copy text={all} label="Copy all" /></div>

@@ -1,7 +1,8 @@
 // Tells EKON's other systems about each submission: a signed POST to A2P_WEBHOOK_URL (Stripe-style signature).
 // When A2P_WEBHOOK_BEARER_SECRET is set, the same POST also sends Authorization: Bearer <that secret>
 // for receivers that reject the Stripe-style header. Unset, the request is unchanged.
-// It never holds up or breaks the client's form: no URL means nothing is sent, and errors are only logged.
+// It never holds up or breaks the client's form: no URL means nothing is sent, and one that fails is tried again
+// later (lib/alerts.ts).
 import crypto from "node:crypto";
 import { countryOf, VOLUMES, type A2PRequest } from "./request.ts";
 
@@ -84,14 +85,6 @@ export async function send(data: unknown, env: Record<string, string | undefined
       : `${host} couldn't be reached`;
     return { sent: false, reason: `Couldn't reach the webhook: ${why}.${code ? ` (${code})` : ""}` };
   }
-}
-
-/** Fire and forget after a submission is saved. */
-export function notifySubmitted(r: A2PRequest): void {
-  send(payload(r)).then((res) => {
-    if (res.sent && !res.ok) console.error("[webhook] answered", res.status, "for", r.submission_id);
-    if (!res.sent && process.env.A2P_WEBHOOK_URL) console.error("[webhook]", res.reason);
-  }).catch((e) => console.error("[webhook]", e));
 }
 
 /** A made-up submission for the admin page's "Send test webhook" button. */

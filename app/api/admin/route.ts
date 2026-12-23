@@ -6,6 +6,7 @@ import { isStatus } from "@/lib/request";
 import { createAdminSession, LOCATION_ID_RE, readAdminSession } from "@/lib/session";
 import { deleteRequest, getRequest, listAll, saveRequest, StoreError } from "@/lib/store";
 import { deleteLetters, readLetter } from "@/lib/letter";
+import { tell } from "@/lib/alerts";
 import { samplePayload, send } from "@/lib/webhook";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +57,9 @@ export async function POST(req: Request) {
     if (!LOCATION_ID_RE.test(locationId)) return json({ error: "Unknown sub-account." }, 400);
     const r = await getRequest(locationId);
     if (!r) return json({ error: "That request is gone. Refresh the list." }, 404);
+
+    // EKON's other system didn't hear about this one: try once more now.
+    if (action === "tell") return json({ request: await tell(locationId, { force: true }) });
 
     if (action === "status") {
       if (!isStatus(body?.status)) return json({ error: "Unknown status." }, 400);

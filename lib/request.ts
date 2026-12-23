@@ -65,6 +65,12 @@ export const cleanDocs = (v: any): Letter[] =>
     .map((d: any) => ({ path: d.path, name: String(d.name ?? "").slice(0, 80), type: String(d.type ?? ""), size: Number(d.size) || 0 }))
     .slice(-MAX_DOCS);
 
+/** Did EKON's other system hear about this send? next: when it's tried again, null once it gave up. */
+export type Told = { ok: boolean; tries: number; next?: string | null; why?: string };
+export type HistoryLine = { status: Status; at: string; told?: Told };
+/** The line for the newest time the client sent the form. */
+export const lastReceived = (r: { history: HistoryLine[] }) => r.history.filter((h) => h.status === "received").pop() ?? null;
+
 export type A2PRequest = Answers & {
   location_id: string;
   /** A new id each time the client sends the form (first time and after a fix). */
@@ -74,7 +80,7 @@ export type A2PRequest = Answers & {
   crm_name: string;
   status: Status;
   note: string;
-  history: { status: Status; at: string }[];
+  history: HistoryLine[];
   submitted_at: string;
   updated_at: string;
 };

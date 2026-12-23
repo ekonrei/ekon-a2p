@@ -4,7 +4,7 @@ import { clientView, precheck, submit } from "@/lib/flow";
 import { letterProblem, saveLetter } from "@/lib/letter";
 import { createSession, readSession } from "@/lib/session";
 import { getRequest, saveRequest, StoreError } from "@/lib/store";
-import { notifySubmitted } from "@/lib/webhook";
+import { tell } from "@/lib/alerts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -50,10 +50,11 @@ export async function POST(req: Request) {
       }
       const docs = [];
       for (const [i, d] of all.entries()) docs.push(await saveLetter(locationId, d.bytes, d.name, i));
-      const result = submit(existing, locationId, body?.answers, body?.name, confirmed, new Date().toISOString(), docs, crypto.randomUUID());
+      const result = submit(existing, locationId, body?.answers, body?.name, confirmed, new Date().toISOString(), docs, crypto.randomUUID(), !!(process.env.A2P_WEBHOOK_URL || "").trim());
       if (!result.ok) return json({ error: result.error, problems: result.problems }, 400, fresh);
       await saveRequest(result.request);
-      notifySubmitted(result.request);
+      // The client doesn't wait for this. A try that fails is made again later (lib/alerts.ts).
+      tell(locationId).catch((e) => console.error("[webhook]", (e as Error).message));
       return json(clientView(result.request), 200, fresh);
     }
 
