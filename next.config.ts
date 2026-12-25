@@ -7,6 +7,7 @@ const frameAncestors = [
   "https://*.gohighlevel.com",
   "https://*.leadconnectorhq.com",
   "https://*.msgsndr.com",
+  "https://app.ekoncrm.com", // the CRM on EKON's own address
   ...(process.env.FRAME_ANCESTORS ?? "").split(/[\s,]+/).filter(Boolean),
 ].join(" ");
 
