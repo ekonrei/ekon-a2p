@@ -87,6 +87,9 @@ export async function readLetter(l: Letter): Promise<Uint8Array | null> {
   return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
 }
 
+const RETRY_MS = 500;
+
+/** Deletes documents for good. Tries three times, then throws: the caller keeps the request, so no file is left behind that nobody can find. */
 export async function deleteLetters(paths: string[]): Promise<void> {
   if (!paths.length) return;
   const dir = localDir();
@@ -94,5 +97,12 @@ export async function deleteLetters(paths: string[]): Promise<void> {
     await Promise.all(paths.map((p) => fs.rm(path.join(dir, p), { force: true })));
     return;
   }
-  await storage(`object/${BUCKET}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: paths }) }).catch(() => undefined);
+  for (let tries = 1; ; tries++) {
+    // A file that is already gone counts as deleted: storage answers 200 without it in the list.
+    const res = await storage(`object/${BUCKET}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: paths }) }).catch(() => null);
+    if (res?.ok) return;
+    console.error("[letters] delete", res ? `storage error ${res.status}` : "no answer", "try", tries);
+    if (tries === 3) throw new StoreError("Couldn't delete this client's documents, so the request is still here too. Try again in a minute.");
+    await new Promise((r) => setTimeout(r, RETRY_MS * tries));
+  }
 }
