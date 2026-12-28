@@ -285,3 +285,26 @@ test("an alert that fails is tried again, survives a restart, shows as failed, a
     if (before === undefined) delete process.env.A2P_LOCAL_STORE; else process.env.A2P_LOCAL_STORE = before;
   }
 });
+
+test("a document that can't be deleted is tried three times, then said out loud", async () => {
+  const keep = { store: process.env.A2P_LOCAL_STORE, url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY, fetch: globalThis.fetch, error: console.error };
+  delete process.env.A2P_LOCAL_STORE;
+  process.env.SUPABASE_URL = "https://storage.example.test"; process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
+  console.error = () => {};
+  let answers: (number | "down")[] = [], calls = 0;
+  globalThis.fetch = (async () => { calls++; const a = answers.shift() ?? 200; if (a === "down") throw new Error("down"); return new Response("[]", { status: a }); }) as typeof fetch;
+  try {
+    const { deleteLetters } = await import("../lib/letter.ts");
+    await deleteLetters([]);
+    assert.equal(calls, 0);
+    answers = ["down", 500, 200];
+    await deleteLetters(["loc12345/1.pdf"]);
+    assert.equal(calls, 3, "a short hiccup is retried");
+    answers = [500, 500, 500]; calls = 0;
+    await assert.rejects(deleteLetters(["loc12345/1.pdf"]), /request is still here/);
+    assert.equal(calls, 3);
+  } finally {
+    globalThis.fetch = keep.fetch; console.error = keep.error;
+    for (const [k, v] of [["A2P_LOCAL_STORE", keep.store], ["SUPABASE_URL", keep.url], ["SUPABASE_SERVICE_ROLE_KEY", keep.key]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});
